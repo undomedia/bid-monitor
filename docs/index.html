@@ -182,14 +182,14 @@ label.tog { font-size:13px; color:var(--sub); display:flex; align-items:center; 
 </div>
 
 <script>
-const APP_VERSION = "039cbeb18e";
+const APP_VERSION = "1b4eb0832a";
 const G2B = ["발주계획", "사전규격", "입찰공고"];
 const TAB_DESC = {
-  "입찰공고": "지금 입찰 가능한 공고 · 마감 지난 공고는 숨김",
+  "입찰공고": "지금 입찰 가능한 공고 · 마감(마감일이 없으면 개찰일)이 지났거나 취소된 공고는 숨김",
   "사전규격": "곧 입찰로 나올 사업 · 첨부된 제안요청서(안)로 미리 준비하세요 · 의견마감 지난 공고는 숨김",
-  "발주계획": "기관이 올해 발주할 예정인 사업 · 예산과 발주 시기를 미리 파악",
+  "발주계획": "기관이 발주할 예정인 사업 · 예산과 발주 시기를 미리 파악 · 발주 예정월이 지난 계획은 숨김",
   "학교장터": "학교·교육청의 소액 견적요청 (학교 홍보영상, 행사 촬영 등) · 업체가 미리 지정된 견적은 제외 · 마감 지난 공고는 숨김",
-  "방송사 공모": "방송사 외주제작·기획안 공모와 방송 제작지원 사업 (KBS·MBC·SBS·EBS·종편·YTN·콘진원 등)",
+  "방송사 공모": "방송사 외주제작·기획안 공모와 방송 제작지원 사업 (KBS·MBC·SBS·EBS·종편·YTN·콘진원 등) · 접수 마감이 지났거나, 마감일 없이 30일 지난 글은 숨김",
   "공모전": "영상·UCC 분야 공모전 (공모전 모음 사이트의 실제 공고와 원문 링크) · 마감 지난 공모는 숨김",
   "req": "네이버 카페·블로그·뉴스 등에서 찾은 영상 제작 의뢰·업체 모집·공모",
   "star": "★ 표시한 공고",
@@ -197,7 +197,8 @@ const TAB_DESC = {
 const state = { tab: "입찰공고", q: "", sort: "new", showExpired: false, showHidden: false };
 let DATA = { notices: [], sources: [] };
 let latestRun = "";
-let bidBySpec = {}, specByNo = {};   // 사전규격 ↔ 입찰공고 연결
+let bidBySpec = {}, specByNo = {};
+let cancelledBids = new Set(), latestOrd = {};   // 취소된 입찰, 공고번호별 최신 차수   // 사전규격 ↔ 입찰공고 연결
 const HIGHLIGHT = ["추정가격", "배정예산", "발주금액", "낙찰방법", "입찰마감", "제안서 제출", "개찰일시", "지역제한"];
 
 function fileExt(name) { const m = /\.([a-z0-9]{2,5})$/i.exec(name || ""); return m ? m[1].toUpperCase() : "파일"; }
@@ -282,19 +283,55 @@ function deadlineDate(n) {
   const d = new Date(s);
   return isNaN(d) ? null : d;
 }
-// 마감(사전규격은 의견등록 마감)이 지나면 숨김. 발주계획은 마감일이 없음
+// 공고가 끝나는 때: 마감일 → (마감일이 없는 협상 입찰 등은) 개찰일시
+function endInfo(n) {
+  const d = deadlineDate(n);
+  if (d) return { d, label: n.category === "사전규격" ? "의견마감 " : "마감 " };
+  const o = (n.info || {})["개찰일시"];
+  if (o) { const x = new Date(o.length <= 10 ? o + "T23:59" : o.replace(" ", "T")); if (!isNaN(x)) return { d: x, label: "개찰 " }; }
+  return null;
+}
+// 발주계획의 발주 예정월 (YYYY-MM). 예전 자료는 월만 있어 게시일로 연도를 추정
+function planMonth(n) {
+  const v = String((n.info || {})["발주예정"] || "");
+  let m = /^(\d{4})-?(\d{1,2})$/.exec(v);
+  if (m) return m[1] + "-" + m[2].padStart(2, "0");
+  m = /^(\d{1,2})$/.exec(v);
+  const p = n.posted || (n.first_seen || "").slice(0, 10);
+  if (!m || !p) return "";
+  let y = +p.slice(0, 4); const mm = +m[1];
+  if (mm < +p.slice(5, 7) - 3) y++;          // 12월에 올린 '1월 발주' → 다음 해
+  return y + "-" + String(mm).padStart(2, "0");
+}
+const STALE_DAYS = 30;   // 마감일을 알 수 없는 공고는 게시 후 30일이 지나면 숨김
+// 지난 공고: 마감(또는 개찰)이 지났거나, 발주 예정월이 지났거나, 마감일 없이 30일이 지난 것
+function bidNo(n) { const m = /^(.+)-(\d+)$/.exec(n.uid || ""); return m ? [m[1], +m[2]] : [n.uid || "", 0]; }
 function isExpired(n) {
-  if (n.category === "발주계획") return false;
-  const d = deadlineDate(n); return d ? d < new Date() : false;
+  const now = new Date();
+  if (n.category === "입찰공고" && n.source_id === "g2b_bid") {
+    const [no, ord] = bidNo(n);
+    if (cancelledBids.has(no) || /취소/.test(n.kind || "")) return true;   // 취소된 입찰
+    if (ord < (latestOrd[no] || 0)) return true;                           // 변경공고가 나온 예전 차수
+  }
+  if (n.category === "발주계획") {
+    const pm = planMonth(n);
+    return pm ? pm < now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") : false;
+  }
+  const e = endInfo(n);
+  if (e) return e.d < now;
+  const p = n.posted || (n.first_seen || "").slice(0, 10);
+  const pd = p ? new Date(p.slice(0, 10) + "T00:00") : null;
+  return pd && !isNaN(pd) ? (now - pd) / 86400000 > STALE_DAYS : false;
 }
 
 function dday(n) {
-  const d = deadlineDate(n);
-  if (!d) return "";
+  const e = endInfo(n);
+  if (!e) return "";
+  const d = e.d;
   const today = new Date(); today.setHours(0,0,0,0);
   const day = new Date(d); day.setHours(0,0,0,0);
   const diff = Math.round((day - today) / 86400000);
-  const label = n.category === "사전규격" ? "의견마감 " : "마감 ";
+  const label = e.label;
   if (d < new Date()) return `<span class="dday past">마감됨</span>`;
   const cls = diff <= 2 ? "urgent" : diff <= 7 ? "soon" : "";
   return `<span class="dday ${cls}">${label}${diff === 0 ? "D-DAY" : "D-" + diff}</span>`;
@@ -342,7 +379,7 @@ function visible(n) {
 function sorted(list) {
   const by = {
     new: (a, b) => (b.posted || b.first_seen).localeCompare(a.posted || a.first_seen) || b.first_seen.localeCompare(a.first_seen),
-    deadline: (a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"),
+    deadline: (a, b) => ((endInfo(a) || {}).d || 8.64e15) - ((endInfo(b) || {}).d || 8.64e15),
     amount: (a, b) => (b.amount || 0) - (a.amount || 0),
   }[state.sort];
   return list.slice().sort(by);
@@ -366,8 +403,10 @@ function card(n) {
   const meta = [
     n.org && `<span>${esc(n.org)}</span>`,
     n.posted && `<span>게시 ${esc(n.posted)}</span>`,
-    n.deadline && `<span>${["방송사 공모", "공모전"].includes(n.category) ? "접수 마감" : "마감"} ${esc(n.deadline)}</span>`,
-    (isG2B(n) || n.category === "학교장터") && n.kind && `<span>${esc(n.kind)}</span>`,
+    n.deadline ? `<span>${["방송사 공모", "공모전"].includes(n.category) ? "접수 마감" : "마감"} ${esc(n.deadline)}</span>`
+      : (n.info || {})["개찰일시"] ? `<span>개찰 ${esc(n.info["개찰일시"])}</span>` : "",
+    n.category === "발주계획" && planMonth(n) && `<span>발주예정 ${esc(planMonth(n))}</span>`,
+    (isG2B(n) || n.category === "학교장터") && n.kind && !/^발주예정/.test(n.kind) && `<span>${esc(n.kind)}</span>`,
     n.analysis && n.analysis.ok && n.analysis.period && `<span class="badge-ai">기간 ${esc(n.analysis.period)}</span>`,
     n.analysis && n.analysis.ok && n.analysis.tech_price_ratio && `<span class="badge-ai">기술:가격 ${esc(n.analysis.tech_price_ratio)}</span>`,
   ].filter(Boolean).join("");
@@ -505,7 +544,13 @@ function load() {
         return;
       }
       DATA = d;
-      bidBySpec = {}; specByNo = {};
+      bidBySpec = {}; specByNo = {}; cancelledBids = new Set(); latestOrd = {};
+      d.notices.forEach(n => {
+        if (n.source_id !== "g2b_bid") return;
+        const [no, ord] = bidNo(n);
+        latestOrd[no] = Math.max(latestOrd[no] || 0, ord);
+        if (/취소/.test(n.kind || "")) cancelledBids.add(no);
+      });
       d.notices.forEach(n => {
         if (n.category === "사전규격") specByNo[n.uid] = n;
         if (n.category === "입찰공고" && n.info && n.info["사전규격번호"]) bidBySpec[n.info["사전규격번호"]] = n;

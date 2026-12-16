@@ -245,7 +245,9 @@ def parse_prespec(item: dict, src: dict) -> Notice:
 
 def parse_plan(item: dict, src: dict) -> Notice:
     no = _get(item, "orderPlanUntyNo", "orderPlanNo")
-    ym = _get(item, "orderYm", "orderMnth", "orderPlanYm")
+    ym = _get(item, "orderYm", "orderPlanYm")
+    if not ym and _get(item, "orderMnth"):                  # 연도와 월이 따로 오는 경우
+        ym = _get(item, "orderYear") + _get(item, "orderMnth").zfill(2)
     if len(ym) == 6 and ym.isdigit():
         ym = f"{ym[:4]}-{ym[4:]}"
     return Notice(
@@ -259,7 +261,7 @@ def parse_plan(item: dict, src: dict) -> Notice:
         deadline="",
         amount=_to_int(_get(item, "sumOrderAmt", "orderAmt", "asignBdgtAmt")),
         kind=f"발주예정 {ym}" if ym else "",
-        info=_info(item, PLAN_INFO),
+        info={**_info(item, PLAN_INFO), **({"발주예정": ym} if ym else {})},
     )
 
 

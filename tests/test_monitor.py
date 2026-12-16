@@ -408,3 +408,10 @@ def test_s2b_supplier_mode_filter():
         assert s2b._exclude_reason(info, {}) == want
     _, info = s2b.parse_detail(page("3", "인천"))
     assert info["견적제출"] == "지역제한 (인천)" and info["참가가능지역"] == "인천"
+
+
+def test_plan_order_month_has_year():
+    from monitor.collectors import g2b
+    n = g2b.parse_plan({"bizNm": "홍보영상 제작", "orderYear": "2027", "orderMnth": "1", "orderPlanUntyNo": "P1"},
+                       {"id": "g2b_plan", "name": "나라장터 발주계획", "category": "발주계획"})
+    assert n.info["발주예정"] == "2027-01" and n.kind == "발주예정 2027-01"
