@@ -130,3 +130,9 @@ analysis:
   max_per_run: 10      # 한 번 실행에 분석할 최대 공고 수 (비용 관리)
   max_files: 6         # 공고당 읽을 최대 첨부파일 수
   lookback_days: 14    # 최근 며칠 내 수집된 공고만 분석
+
+# 공개 운영 설정 (화면 위쪽 안내·방문자 집계)
+site:
+  beta_notice: true       # "무료 시범 운영 중" 안내 표시
+  goatcounter: ""         # 방문자 집계(GoatCounter) 코드. 예: bidmonitor → https://bidmonitor.goatcounter.com
+  signup_url: ""          # '새 소식 받기' 버튼이 열 주소 (구글 설문지 등). 비우면 버튼 숨김

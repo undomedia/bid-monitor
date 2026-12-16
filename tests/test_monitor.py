@@ -253,7 +253,7 @@ def test_store_updates_files_for_existing(tmp_path):
     n2 = Notice(source_id="s2b", source_name="학교장터", category="학교장터", title="홍보영상 제작", url="u", uid="1",
                 files=[{"name": "a.hwp", "url": "x"}], info={"계약기간": "2026-11-13 ~ 2026-11-20"})
     assert st.add([n2], "2026-11-12 07:00") == []          # 새 공고 아님 → 알림 없음
-    row = st.recent(30)[0]
+    row = st.recent(36500)[0]
     assert row["files"][0]["name"] == "a.hwp" and row["first_seen"] == "2026-11-11 10:00"
 
 
@@ -282,7 +282,7 @@ def test_datagokr_generic_collector(monkeypatch):
     monkeypatch.setenv("G2B_SERVICE_KEY", "k")
     src = {"id": "kwater_bid", "type": "datagokr", "name": "수자원공사", "url": "https://x/getBid",
            "date_params": {"start": "bgnDt", "end": "endDt"}}
-    n = datagokr.collect(src, 30)[0]
+    n = datagokr.collect(src, 3650)[0]
     assert (n.title, n.org, n.uid, n.amount, n.category) == ("물관리 홍보영상 제작 용역", "한국수자원공사", "K-1", 30_000_000, "입찰공고")
     assert n.deadline == "2026-11-20 18:00" and "bgnDt" in calls[0]
 
@@ -302,7 +302,7 @@ def test_datagokr_xml_response(monkeypatch):
         def text(self): return resp["t"]
     monkeypatch.setattr("monitor.collectors.datagokr.session", lambda: type("S", (), {"get": lambda *a, **k: R()})())
     monkeypatch.setenv("G2B_SERVICE_KEY", "k")
-    n = datagokr.collect({"id": "kra_bid", "name": "한국마사회", "url": "https://x"}, 30)[0]
+    n = datagokr.collect({"id": "kra_bid", "name": "한국마사회", "url": "https://x"}, 3650)[0]
     assert n.title == "경마 홍보영상 제작" and n.uid == "KRA-7" and n.posted == "2026-11-12"
     resp["t"] = err
     with pytest.raises(RuntimeError, match="활용신청"):
@@ -402,5 +402,9 @@ def test_s2b_supplier_mode_filter():
                        (page("3", "경기"), ""), (page("3", "경북"), "참가가능지역 제한: 경북")]:
         _, info = s2b.parse_detail(html)
         assert s2b._exclude_reason(info, src) == want
+    # 기본(allowed_regions 없음): 공급업체 지정만 빼고, 지역 제한 공고는 남겨 화면에서 고르게 함
+    for html, want in [(page("2"), "공급업체 지정"), (page("3", "경북"), "")]:
+        _, info = s2b.parse_detail(html)
+        assert s2b._exclude_reason(info, {}) == want
     _, info = s2b.parse_detail(page("3", "인천"))
-    assert info["견적제출"] == "지역제한 (인천)"
+    assert info["견적제출"] == "지역제한 (인천)" and info["참가가능지역"] == "인천"

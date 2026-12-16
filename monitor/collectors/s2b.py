@@ -90,6 +90,8 @@ def parse_detail(html: str) -> tuple[list[dict], dict]:
         info["견적제출"] = {"1": "전체공개", "2": "공급업체 지정",
                           "3": "지역제한" + (f" ({', '.join(regions)})" if regions else "")}.get(mode.group(1), "")
         info["_지역"] = ",".join(regions)
+        if mode.group(1) == "3" and regions:
+            info["참가가능지역"] = ", ".join(regions)
     m = re.search(r"var\s+contractDay\s*=\s*'(\d{8})~(\d{8})'", html)
     if m:
         info["계약기간"] = f"{_fmt_ymd(m.group(1))} ~ {_fmt_ymd(m.group(2))}"
@@ -117,12 +119,13 @@ def parse_detail(html: str) -> tuple[list[dict], dict]:
 
 
 def _exclude_reason(info: dict, source: dict) -> str:
-    """견적제출이 전체공개이거나, 참가가능지역에 허용 지역(서울·인천·경기 등)이 있을 때만 표시."""
+    """'공급업체 지정' 견적은 지정된 업체만 낼 수 있으므로 항상 제외.
+    참가가능지역 제한은 기본적으로 화면에서 사용자가 고르지만, allowed_regions 를 정하면 여기서 거른다."""
     mode = info.get("_견적방식")
     if mode == "2":
         return "공급업체 지정"
-    if mode == "3":
-        allowed = source.get("allowed_regions", ["서울", "인천", "경기"])
+    allowed = source.get("allowed_regions")
+    if mode == "3" and allowed:
         regions = [r for r in info.get("_지역", "").split(",") if r]
         if regions and not any(a in r for r in regions for a in allowed):
             return "참가가능지역 제한: " + ", ".join(regions)

@@ -54,6 +54,22 @@ label.tog { font-size:13px; color:var(--sub); display:flex; align-items:center; 
 .errbox { margin:8px 0; padding:8px 10px; background:rgba(255,255,255,.5); border-radius:6px; line-height:1.6 }
 .errsub { font-size:12px; opacity:.85 }
 .errbox code { white-space:pre-wrap; word-break:break-all }
+.beta { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; background:var(--accent-bg); color:var(--text);
+  border-radius:8px; padding:8px 12px; font-size:13px; margin:8px 0 }
+.beta b { color:var(--accent) }
+.beta a { margin-left:auto; background:var(--accent); color:#fff; text-decoration:none; font-weight:700;
+  border-radius:6px; padding:4px 10px; white-space:nowrap }
+.regions { position:relative; font-size:13px }
+.regions summary { list-style:none; cursor:pointer; border:1px solid var(--line); background:var(--card);
+  border-radius:8px; padding:7px 10px; white-space:nowrap }
+.regions summary::-webkit-details-marker { display:none }
+.regions[open] summary, .regions.set summary { border-color:var(--accent); color:var(--accent) }
+.regions .pop { position:absolute; z-index:5; top:calc(100% + 4px); left:0; width:min(300px, 86vw); background:var(--card);
+  border:1px solid var(--line); border-radius:10px; padding:10px 12px; box-shadow:0 6px 20px rgba(0,0,0,.12) }
+.regions .grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px 4px; margin:6px 0 }
+.regions .grid label { display:flex; align-items:center; gap:3px; cursor:pointer }
+.regions .hint { color:var(--sub); font-size:12px; line-height:1.5 }
+.regions .clear { border:0; background:none; color:var(--accent); font:inherit; font-size:12px; cursor:pointer; padding:0 }
 .list { display:flex; flex-direction:column; gap:8px }
 .item { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px;
   display:grid; grid-template-columns:1fr auto; gap:4px 12px }
@@ -128,6 +144,7 @@ label.tog { font-size:13px; color:var(--sub); display:flex; align-items:center; 
     <h1>🎬 영상제작 공고 모니터</h1>
     <span class="updated" id="updated"></span>
   </header>
+  <div id="beta" class="beta" hidden></div>
   <div id="alerts"></div>
 
   <nav class="tabs" id="tabs">
@@ -148,12 +165,20 @@ label.tog { font-size:13px; color:var(--sub); display:flex; align-items:center; 
       <option value="deadline">마감 임박순</option>
       <option value="amount">금액 큰 순</option>
     </select>
+    <details class="regions" id="regionBox" hidden>
+      <summary id="regionSum">참가 지역: 전체</summary>
+      <div class="pop">
+        <div class="hint">내 회사가 참가할 수 있는 지역을 고르세요.<br>'전체공개' 견적은 항상 보이고, 지역이 정해진 견적은 고른 지역만 보입니다.</div>
+        <div class="grid" id="regionList"></div>
+        <button class="clear" id="regionClear" type="button">모두 해제 (전체 보기)</button>
+      </div>
+    </details>
     <label class="tog"><input type="checkbox" id="showExpired"> 마감 지난 공고 보기</label>
     <label class="tog"><input type="checkbox" id="showHidden"> 숨긴 공고 보기</label>
   </div>
 
   <div class="list" id="list"></div>
-  <div class="foot">마감일·금액은 원문을 꼭 확인하세요 · 별표/숨김은 이 브라우저에만 저장됩니다</div>
+  <div class="foot">마감일·금액은 원문을 꼭 확인하세요 · 별표·숨김·지역 선택은 이 브라우저에만 저장됩니다</div>
 </div>
 
 <script>
@@ -163,7 +188,7 @@ const TAB_DESC = {
   "입찰공고": "지금 입찰 가능한 공고 · 마감 지난 공고는 숨김",
   "사전규격": "곧 입찰로 나올 사업 · 첨부된 제안요청서(안)로 미리 준비하세요 · 의견마감 지난 공고는 숨김",
   "발주계획": "기관이 올해 발주할 예정인 사업 · 예산과 발주 시기를 미리 파악",
-  "학교장터": "학교·교육청의 소액 견적요청 (학교 홍보영상, 행사 촬영 등) · 마감 지난 공고는 숨김",
+  "학교장터": "학교·교육청의 소액 견적요청 (학교 홍보영상, 행사 촬영 등) · 업체가 미리 지정된 견적은 제외 · 마감 지난 공고는 숨김",
   "방송사 공모": "방송사 외주제작·기획안 공모와 방송 제작지원 사업 (KBS·MBC·SBS·EBS·종편·YTN·콘진원 등)",
   "공모전": "영상·UCC 분야 공모전 (공모전 모음 사이트의 실제 공고와 원문 링크) · 마감 지난 공모는 숨김",
   "req": "네이버 카페·블로그·뉴스 등에서 찾은 영상 제작 의뢰·업체 모집·공모",
@@ -243,6 +268,9 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 let stars = new Set(store.get("stars"));
+// 학교장터 참가가능지역: 사용자가 고른 지역 (이 브라우저에만 저장). 비어 있으면 전체
+const REGIONS = ["서울","인천","경기","강원","대전","세종","충북","충남","광주","전북","전남","대구","부산","울산","경북","경남","제주"];
+let myRegions = new Set(store.get("regions"));
 let hidden = new Set(store.get("hidden"));
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -286,8 +314,22 @@ function inTab(n, tab) {
   return n.category === tab;
 }
 
+// 공고의 참가가능지역 목록 (없으면 빈 배열 = 지역 제한 없음)
+function regionsOf(n) {
+  const i = n.info || {};
+  if (i["참가가능지역"]) return i["참가가능지역"].split(/\s*,\s*/).filter(Boolean);
+  const m = /지역제한 \((.+)\)/.exec(i["견적제출"] || "");
+  return m ? m[1].split(/\s*,\s*/) : [];
+}
+function regionOk(n) {
+  const rs = regionsOf(n);
+  if (!rs.length || !myRegions.size) return true;
+  return rs.some(r => [...myRegions].some(m => r.includes(m) || m.includes(r)));
+}
+
 function visible(n) {
   if (!inTab(n, state.tab)) return false;
+  if (state.tab !== "star" && !regionOk(n)) return false;
   if (!state.showExpired && isExpired(n) && state.tab !== "star") return false;
   if (!state.showHidden && hidden.has(n.id)) return false;
   if (state.q) {
@@ -348,10 +390,55 @@ function card(n) {
 }
 
 function countFor(pred) {
-  return DATA.notices.filter(n => pred(n) && (state.showExpired || !isExpired(n)) && !hidden.has(n.id)).length;
+  return DATA.notices.filter(n => pred(n) && (state.showExpired || !isExpired(n)) && !hidden.has(n.id) && regionOk(n)).length;
+}
+
+function renderRegions() {
+  const box = document.getElementById("regionBox");
+  box.hidden = state.tab !== "학교장터";
+  box.classList.toggle("set", myRegions.size > 0);
+  document.getElementById("regionSum").textContent =
+    "참가 지역: " + (myRegions.size ? REGIONS.filter(r => myRegions.has(r)).join("·") : "전체") + " ▾";
+  document.getElementById("regionList").innerHTML = REGIONS.map(r =>
+    `<label><input type="checkbox" value="${r}" ${myRegions.has(r) ? "checked" : ""}> ${r}</label>`).join("");
+}
+document.getElementById("regionList").addEventListener("change", e => {
+  const r = e.target.value; e.target.checked ? myRegions.add(r) : myRegions.delete(r);
+  store.set("regions", [...myRegions]); render();
+});
+document.getElementById("regionClear").addEventListener("click", () => {
+  myRegions.clear(); store.set("regions", []); render();
+});
+// 지역 창 바깥을 누르면 닫기
+document.addEventListener("click", e => {
+  const box = document.getElementById("regionBox");
+  if (box.open && !box.contains(e.target)) box.open = false;
+});
+
+// 무료 시범 운영 안내 + 새 소식 받기
+function renderBeta(site) {
+  const el = document.getElementById("beta");
+  el.hidden = !(site && site.beta_notice);
+  if (el.hidden) { el.innerHTML = ""; return; }
+  const url = /^https:\/\//.test(site.signup_url || "") ? site.signup_url : "";
+  el.innerHTML = `<span><b>무료 시범 운영 중</b> · 누구나 무료로 쓸 수 있어요. 추후 일부 기능은 유료로 바뀔 수 있습니다.</span>` +
+    (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">새 소식 받기</a>` : "");
+}
+
+// 방문자 집계 (GoatCounter: 개인정보를 저장하지 않는 무료 집계 서비스)
+let counterLoaded = false;
+function loadCounter(site) {
+  const code = (site && site.goatcounter || "").trim();
+  if (counterLoaded || !/^[a-z0-9-]+$/.test(code)) return;
+  counterLoaded = true;
+  const sc = document.createElement("script");
+  sc.async = true; sc.src = "https://gc.zgo.at/count.js";
+  sc.dataset.goatcounter = `https://${code}.goatcounter.com/count`;
+  document.body.appendChild(sc);
 }
 
 function render() {
+  renderRegions();
   document.querySelectorAll(".tab").forEach(b => {
     b.classList.toggle("on", b.dataset.tab === state.tab);
     const c = b.dataset.tab === "star" ? stars.size : countFor(n => inTab(n, b.dataset.tab));
@@ -425,6 +512,7 @@ function load() {
       });
       latestRun = d.notices.reduce((m, n) => n.first_seen > m ? n.first_seen : m, "");
       document.getElementById("updated").textContent = "업데이트 " + d.generated;
+      renderBeta(d.site); loadCounter(d.site);
       renderAlerts(); render();
     })
     .catch(() => { document.getElementById("list").innerHTML = '<div class="empty">data.json 을 불러오지 못했습니다</div>'; });
