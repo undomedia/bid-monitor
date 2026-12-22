@@ -501,3 +501,16 @@ def test_kwater_fields_from_config(monkeypatch):
     got = datagokr.collect(src, 3)
     assert got and got[0].title.startswith("2027년 물관리 홍보영상") and got[0].amount == 50_000_000
     assert got[0].url == "https://ebid.kwater.or.kr" and got[0].org == "한국수자원공사"
+
+
+def test_parse_nuri_bid_fields():
+    from monitor.collectors.g2b import parse_bid
+    src = {"id": "nuri_bid", "name": "누리장터", "category": "입찰공고", "home": "https://nuri.g2b.go.kr"}
+    n = parse_bid({"bidNtceNo": "R26BK0001", "bidNtceOrd": "000", "ntceNm": "2027시즌 축구단 영상제작 대행 업체선정",
+                   "ntceInsttNm": "재단법인 축구단", "nticeDt": "2026-12-10 10:00:00", "bidClseDt": "2026-12-24 17:00:00",
+                   "refAmt": "80000000", "cntrctMthdNm": "제한경쟁", "ntceDivNm": "등록공고",
+                   "ntceSpecDocUrl1": "https://example.com/a.hwp", "ntceSpecDocNm1": "제안요청서.hwp"}, src)
+    assert n.title.startswith("2027시즌 축구단 영상제작") and n.posted == "2026-12-10"
+    assert n.amount == 80_000_000 and n.url == "https://nuri.g2b.go.kr" and n.kind == ""
+    assert n.files == [{"name": "제안요청서.hwp", "url": "https://example.com/a.hwp"}]
+    assert n.info["계약방법"] == "제한경쟁" and n.org == "재단법인 축구단"

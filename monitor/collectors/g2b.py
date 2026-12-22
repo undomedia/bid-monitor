@@ -149,7 +149,7 @@ def _files(item: dict, url_keys: list[str], name_keys: list[str]) -> list[dict]:
             url = _get(item, f"{uk}{i}")
             if url and url not in seen:
                 seen.add(url)
-                out.append({"name": _get(item, f"{nk}{i}") or f"첨부{i}", "url": url})
+                out.append({"name": _get(item, f"{nk}{i}", f"{uk.replace('Url', 'Nm')}{i}") or f"첨부{i}", "url": url})
     return out
 
 
@@ -178,7 +178,9 @@ BID_INFO = [
     ("추정가격", ("presmptPrce",), "won"),
     ("배정예산", ("asignBdgtAmt",), "won"),
     ("부가세", ("VAT",), "won"),
-    ("계약방법", ("cntrctCnclsMthdNm",), ""),
+    ("참고금액", ("refAmt",), "won"),
+    ("계약방법", ("cntrctCnclsMthdNm", "cntrctMthdNm"), ""),
+    ("참가자격", ("bidQlfctNm",), ""),
     ("낙찰방법", ("sucsfbidMthdNm",), ""),
     ("입찰방식", ("bidMethdNm",), ""),
     ("용역구분", ("srvceDivNm",), ""),
@@ -187,7 +189,7 @@ BID_INFO = [
     ("개찰일시", ("opengDt",), "dt"),
     ("제안서 제출", ("prpslSbmsnDt", "prpslSubmtDt"), "dt"),
     ("참가자격 등록마감", ("bidQlfctRgstDt",), "dt"),
-    ("지역제한", ("prtcptPsblRgnNm", "rgnLmtBidLocplcJdgmBssNm"), ""),
+    ("지역제한", ("prtcptPsblRgnNm", "rgnLmtBidLocplcJdgmBssNm", "rgnLmtDivNm"), ""),
     ("공동수급", ("cmmnSpldmdMethdNm",), ""),
     ("담당자", ("ntceInsttOfclNm",), ""),
     ("연락처", ("ntceInsttOfclTelNo",), ""),
@@ -213,21 +215,23 @@ PLAN_INFO = [
 
 def parse_bid(item: dict, src: dict) -> Notice:
     no, ord_ = _get(item, "bidNtceNo"), _get(item, "bidNtceOrd")
-    url = _get(item, "bidNtceDtlUrl", "bidNtceUrl") or \
+    # 누리장터는 상세 주소 항목이 없어 누리장터 첫 화면으로 연결 (공고번호는 상세정보에 표시)
+    url = _get(item, "bidNtceDtlUrl", "bidNtceUrl") or src.get("home") or \
         f"https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo={no}&bidPbancOrd={ord_}"
-    kind = clean(_get(item, "ntceKindNm"))          # 등록공고 / 변경공고 / 취소공고 ...
+    kind = clean(_get(item, "ntceKindNm", "ntceDivNm"))   # 등록공고 / 변경공고 / 취소공고 ...
     return Notice(
         source_id=src["id"], source_name=src["name"], category=src["category"],
-        title=clean(_get(item, "bidNtceNm")), url=url, uid=f"{no}-{ord_}",
+        title=clean(_get(item, "bidNtceNm", "ntceNm")), url=url, uid=f"{no}-{ord_}",   # 누리장터는 ntceNm
         org=_org(item),
-        posted=_fmt_dt(_get(item, "bidNtceDt", "rgstDt"))[:10],
+        posted=_fmt_dt(_get(item, "bidNtceDt", "nticeDt", "rgstDt"))[:10],
         deadline=_fmt_dt(_get(item, "bidClseDt")),
-        amount=_to_int(_get(item, "presmptPrce")) or _to_int(_get(item, "asignBdgtAmt")),
+        amount=_to_int(_get(item, "presmptPrce")) or _to_int(_get(item, "asignBdgtAmt")) or _to_int(_get(item, "refAmt")),
         kind=kind if kind and kind != "등록공고" else "",
         files=([{"name": "입찰공고서(표준)", "url": _get(item, "stdNtceDocUrl")}] if _get(item, "stdNtceDocUrl") else [])
               + _files(item, ["ntceSpecDocUrl"], ["ntceSpecFileNm"]),
         info={**_info(item, BID_INFO),
               **({"사전규격번호": _get(item, "bfSpecRgstNo")} if _get(item, "bfSpecRgstNo") else {}),
+              **({"공고번호": f"{no}-{ord_}"} if src.get("home") else {}),   # 누리장터: 첫 화면에서 이 번호로 검색
               **_bid_flags(item)},
     )
 
