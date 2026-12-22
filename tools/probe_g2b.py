@@ -5,6 +5,7 @@ GitHub Actions 에서 G2B_SERVICE_KEY 로 실행. 인증키와 담당자 개인�
 from __future__ import annotations
 
 import os
+import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -76,28 +77,54 @@ def award() -> None:
 
 
 def nuri() -> None:
-    """누리장터 민간입찰공고: 기능 이름·조회 기준별로 건수를 비교."""
-    end = datetime.now()
+    """누리장터 민간입찰공고: 하루 단위로 기능별 건수, 최근 2주 용역 중 '영상' 공고 목록."""
     key = unquote(os.environ.get("G2B_SERVICE_KEY", "").strip())
-    for base in ("https://apis.data.go.kr/1230000/ao/PrvtBidNtceService", "https://apis.data.go.kr/1230000/ao/PrvtBidNtceService02",
-                 "https://apis.data.go.kr/1230000/PrvtBidNtceService"):
-        for op in ("getPrvtBidPblancListInfoServc", "getPrvtBidPblancListInfoThng", "getPrvtBidPblancListInfoEtc",
-                   "getPrvtBidPblancListInfoServc02", "getPrvtBidPblancListInfoCnstwk"):
-            for div, days in ((1, 7), (2, 7), (1, 60)):
-                start = end - timedelta(days=days)
-                try:
-                    r = session().get(f"{base}/{op}", params={"serviceKey": key, "type": "json", "pageNo": 1, "numOfRows": 3,
-                                                              "inqryDiv": div, "inqryBgnDt": start.strftime("%Y%m%d%H%M"),
-                                                              "inqryEndDt": end.strftime("%Y%m%d%H%M")}, timeout=40)
-                    items, total = _items(r.json())
-                    print(f"- {base.split('/')[-1]} {op} 기준{div} {days}일: {total}건"
-                          + (f" | 항목: {', '.join(sorted(items[0].keys()))[:700]}" if items and div == 1 and days == 7 else "")
-                          + (f" | 예: {items[0].get('bidNtceNm') or items[0].get('ntceNm')}" if items else ""))
-                except Exception as e:  # noqa: BLE001
-                    print(f"- {base.split('/')[-1]} {op} 기준{div}: {type(e).__name__} {str(e)[:90]}")
-                    if "Timeout" in type(e).__name__ or "Connection" in type(e).__name__:
-                        print("  → 공공데이터포털에 연결되지 않아 점검 중단"); return
-                    break
+    base = "https://apis.data.go.kr/1230000/ao/PrvtBidNtceService"
+    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+
+    def call(op, t1, t2, page=1, rows=100):
+        r = session().get(f"{base}/{op}", params={"serviceKey": key, "type": "json", "pageNo": page, "numOfRows": rows,
+                                                  "inqryDiv": 1, "inqryBgnDt": t1.strftime("%Y%m%d%H%M"),
+                                                  "inqryEndDt": t2.strftime("%Y%m%d%H%M")}, timeout=40)
+        return _items(r.json())
+
+    for span in (1, 2, 3, 5):                   # 한 번에 조회 가능한 기간 찾기
+        try:
+            _, total = call("getPrvtBidPblancListInfoServc", today - timedelta(days=span), today - timedelta(minutes=1))
+            print(f"- 기간 {span}일: 정상 ({total}건)")
+        except Exception as e:  # noqa: BLE001
+            print(f"- 기간 {span}일: {str(e)[:60]}")
+    for op in ("getPrvtBidPblancListInfoServc", "getPrvtBidPblancListInfoThng", "getPrvtBidPblancListInfoCnstwk",
+               "getPrvtBidPblancListInfoEtc"):
+        counts = []
+        for d in range(1, 8):
+            t1 = today - timedelta(days=d)
+            try:
+                _, total = call(op, t1, t1 + timedelta(hours=23, minutes=59))
+                counts.append(f"{t1:%m/%d} {total}")
+            except Exception as e:  # noqa: BLE001
+                counts.append(f"{t1:%m/%d} 오류({str(e)[:30]})")
+        print(f"- {op}: " + ", ".join(counts))
+    found, fields = [], ""
+    for d in range(1, 15):
+        t1 = today - timedelta(days=d)
+        for page in range(1, 6):
+            try:
+                items, total = call("getPrvtBidPblancListInfoServc", t1, t1 + timedelta(hours=23, minutes=59), page)
+            except Exception:  # noqa: BLE001
+                break
+            if items and not fields:
+                fields = ", ".join(sorted(items[0].keys()))
+                print(f"- 항목: {fields[:900]}")
+            for it in items:
+                title = it.get("bidNtceNm") or it.get("ntceNm") or ""
+                if re.search("영상|홍보|촬영|유튜브|콘텐츠", title):
+                    found.append(f"{t1:%m/%d} {title} | {it.get('ntceInsttNm') or it.get('dminsttNm') or ''}")
+            if page * 100 >= total or not items:
+                break
+    print(f"## 최근 2주 누리장터 용역 중 영상·홍보 관련 {len(found)}건")
+    for f in found[:30]:
+        print(f"- {f[:160]}")
 
 
 def main() -> None:
