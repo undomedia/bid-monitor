@@ -1,4 +1,4 @@
-# 알리오(공공기관 입찰공고): 목록 자료 확인
+# 알리오(공공기관 입찰공고): 목록 자료 확인 (재시도)
 json https://www.alio.go.kr/occasional/findBidList.json?pageNo=1
 json https://www.alio.go.kr/occasional/findBidList.json?pageNo=1&word=영상
 source https://www.alio.go.kr/occasional/bidList.do
