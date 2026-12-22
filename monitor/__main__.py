@@ -22,7 +22,7 @@ from pathlib import Path
 
 import yaml
 
-from . import analyze, filters, notify
+from . import alerts, analyze, filters, notify
 from .collectors import COLLECTORS
 from .collectors import board
 from .db import Store
@@ -111,7 +111,8 @@ def cmd_run(args, settings, sources) -> int:
         t0 = time.time()
         first_run = not store.has_source(src["id"])
         try:
-            raw = fn(src, args.days)
+            # 처음 수집하는 출처는 backfill_days 만큼 과거 자료를 한 번에 채움 (예: 낙찰결과 90일)
+            raw = fn(src, args.days if (args.days or not first_run) else src.get("backfill_days"))
             # 조건에 맞지 않는 공고(예: 학교장터 공급업체 지정)는 빼고, 이미 저장돼 있으면 지움
             dropped = [n.id for n in raw if n.exclude_reason]
             if dropped:
@@ -138,6 +139,21 @@ def cmd_run(args, settings, sources) -> int:
                         n.info.update(fetch_limits(n, src))
                     except Exception:  # noqa: BLE001
                         pass
+            if src.get("ranks"):                  # 낙찰결과: 개찰 순위(경쟁업체)
+                from .collectors.g2b import RANK_KEYS, fetch_bidders
+                budget = int(src.get("ranks_per_run", 150))
+                for n in items:
+                    old = (store.get(n.id) or {}).get("info") or {}
+                    if old.get("_순위확인"):
+                        n.info.update({k: v for k, v in old.items() if k in RANK_KEYS})
+                        continue
+                    if budget <= 0:
+                        continue
+                    budget -= 1
+                    try:
+                        n.info.update(fetch_bidders(n, src))
+                    except Exception:  # noqa: BLE001
+                        pass
             new = store.add(items, now)
             status = {"ok": True, "checked": now, "found": len(items), "new": len(new), "error": ""}
             # 처음 등록한 소스는 기존 공고가 한꺼번에 알림으로 가지 않도록 조용히 저장만
@@ -150,7 +166,12 @@ def cmd_run(args, settings, sources) -> int:
             status = {"ok": False, "checked": now, "found": 0, "new": 0,
                       "error": redact(f"{type(e).__name__}: {e}")[:300],
                       "last_ok": prev.get("checked") if prev.get("ok") else prev.get("last_ok", "")}
-            if "환경변수" in str(e) and "없습니다" in str(e):
+            if src.get("needs_apply") and "API 오류 30" in str(e):
+                # 이 API 를 아직 활용신청하지 않음 → 실패가 아니라 '신청 전'
+                status.update(ok=True, skipped=True, error="",
+                              note=f"공공데이터포털에서 '{src['needs_apply']}' 활용신청이 필요함")
+                print(f"[SKIP] {src['id']:<24} {status['note']}")
+            elif "환경변수" in str(e) and "없습니다" in str(e):
                 # 키를 아직 넣지 않은 출처는 실패가 아니라 '설정 전' (대시보드 경고에서 제외)
                 status.update(ok=True, skipped=True, error="", note="인증키를 아직 넣지 않아 수집하지 않음")
                 print(f"[SKIP] {src['id']:<24} 인증키 없음 (설정 전)")
@@ -170,7 +191,12 @@ def cmd_run(args, settings, sources) -> int:
     print(f"\n신규 공고 총 {len(all_new)}건, 대시보드 생성 완료")
 
     if all_new and not args.no_notify:
-        for err in notify.notify(all_new, settings):
+        url = os.environ.get("DASHBOARD_URL") or settings.get("dashboard_url", "")
+        if os.environ.get("ALERT_SUBSCRIBERS", "").strip():
+            # 맞춤 알림을 쓰면 예전 전체 알림 메일(MAIL_TO)은 보내지 않음 (같은 메일 두 번 방지)
+            os.environ.pop("MAIL_TO", None)
+        for err in notify.notify([n for n in all_new if n.category != "낙찰결과"], settings) + \
+                alerts.send_alerts(all_new, url):
             print(f"[알림 실패] {redact(err)}")
     return 0
 

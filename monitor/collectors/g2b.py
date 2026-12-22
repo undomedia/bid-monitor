@@ -31,6 +31,12 @@ STAGES = {
         "base_url": "https://apis.data.go.kr/1230000/ao/HrcspSsstndrdInfoService",
         "operation": "getPublicPrcureThngInfoServc",
     },
+    "result": {
+        "category": "낙찰결과",
+        # 조달청_나라장터 낙찰정보서비스 (공공데이터포털에서 따로 활용신청 필요)
+        "base_url": "https://apis.data.go.kr/1230000/as/ScsbidInfoService",
+        "operation": "getScsbidListSttusServc",
+    },
     "plan": {
         "category": "발주계획",
         "base_url": "https://apis.data.go.kr/1230000/ao/OrderPlanSttusService",
@@ -280,7 +286,66 @@ def parse_plan(item: dict, src: dict) -> Notice:
     )
 
 
-PARSERS = {"bid": parse_bid, "prespec": parse_prespec, "plan": parse_plan}
+def parse_result(item: dict, src: dict) -> Notice:
+    """낙찰정보서비스 '낙찰된 목록 현황(용역)' 한 줄."""
+    no, ord_ = _get(item, "bidNtceNo"), _get(item, "bidNtceOrd") or "000"
+    rate = _get(item, "sucsfbidRate", "sucsfbidRt")
+    cnt = _get(item, "prtcptCnum")
+    opened = _fmt_dt(_get(item, "rlOpengDt", "opengDt"))
+    info = {
+        "낙찰업체": clean(_get(item, "bidwinnrNm", "sucsfbidCorpNm")),
+        "낙찰금액": _won_text(_get(item, "sucsfbidAmt")),
+        "낙찰률": f"{rate}%" if rate and "%" not in str(rate) else rate,
+        "참가업체수": f"{cnt}곳" if cnt else "",
+        "개찰": opened,
+        "입찰공고번호": f"{no}-{ord_}",
+    }
+    clsfc, rbid = _get(item, "bidClsfcNo") or "0", _get(item, "rbidNo") or "000"
+    return Notice(
+        source_id=src["id"], source_name=src["name"], category=src["category"],
+        title=clean(_get(item, "bidNtceNm")),
+        url=f"https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo={no}&bidPbancOrd={ord_}",
+        uid=f"{no}-{ord_}-{clsfc}-{rbid}",
+        org=clean(_get(item, "dminsttNm", "ntceInsttNm")),
+        posted=(_fmt_dt(_get(item, "fnlSucsfDate", "rgstDt")) or opened)[:10],
+        amount=_to_int(_get(item, "sucsfbidAmt")),
+        info={k: clean(str(v)) for k, v in info.items() if v},
+    )
+
+
+PARSERS = {"bid": parse_bid, "prespec": parse_prespec, "plan": parse_plan, "result": parse_result}
+
+
+RANK_KEYS = ("참가업체 순위", "_순위확인")
+
+
+def fetch_bidders(notice: Notice, source: dict, top: int = 10) -> dict:
+    """개찰 순위(누가 몇 %로 써냈나). 실패하면 빈 값 → 다음 실행에 다시 시도."""
+    key = unquote(os.environ.get(source.get("service_key_env", "G2B_SERVICE_KEY"), "").strip())
+    parts = notice.uid.split("-")
+    if not key or len(parts) < 2:
+        return {}
+    base = source.get("base_url", STAGES["result"]["base_url"]).rstrip("/")
+    params = {"serviceKey": key, "type": "json", "pageNo": 1, "numOfRows": top,
+              "bidNtceNo": parts[0], "bidNtceOrd": parts[1]}
+    if len(parts) >= 4:
+        params.update(bidClsfcNo=parts[2], rbidNo=parts[3])
+    r = session().get(f"{base}/{source.get('rank_op', 'getOpengResultListInfoOpengCompt')}", params=params, timeout=40)
+    if r.status_code >= 400:
+        return {}
+    try:
+        items, _ = _items(r.json())
+    except Exception:  # noqa: BLE001
+        return {}
+    rows = []
+    for it in sorted(items, key=lambda x: _to_int(_get(x, "opengRank")) or 999)[:top]:
+        name = clean(_get(it, "prcbdrNm", "bidprcCorpNm", "corpNm"))
+        rate = _get(it, "bidprcrt", "bidprcRt")
+        amt = _won_text(_get(it, "bidprcAmt"))
+        if name:
+            rows.append(f"{_get(it, 'opengRank') or len(rows) + 1}위 {name}"
+                        + (f" {rate}%" if rate else "") + (f" ({amt})" if amt else ""))
+    return {"참가업체 순위": " / ".join(rows), "_순위확인": "1"} if rows else {"_순위확인": "1"}
 
 
 def collect(source: dict, lookback_days: float | None = None) -> list[Notice]:

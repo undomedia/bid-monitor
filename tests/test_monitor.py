@@ -441,3 +441,42 @@ def test_bid_limits_and_flags(monkeypatch):
     assert got["_조건확인"] == "1"
     flags = g2b._bid_flags({"arsltCmptYn": "Y", "pqEvalYn": "N"})
     assert "실적제한" in flags and "PQ심사" not in flags
+
+
+def test_alert_subscribers_and_matching(monkeypatch):
+    from monitor import alerts
+    from monitor.models import Notice
+    subs = alerts.parse_subscribers(
+        "# 주석\n이메일=a@b.com; 이름=언두; 키워드=홍보영상,유튜브; 제외=교육; 지역=서울,인천,경기; 최소=1000; 탭=입찰,학교장터\n"
+        "카톡=010-1234-5678; 탭=낙찰결과\n잘못된 줄\n")
+    assert len(subs) == 2
+    s = subs[0]
+    assert s.tabs == ["입찰공고", "학교장터"] and s.min_won == 10_000_000 and s.regions == ["서울", "인천", "경기"]
+    mk = lambda **kw: Notice(**{"source_id": "x", "source_name": "x", "category": "입찰공고", "title": "시청 홍보영상 제작",
+                                "url": "u", "amount": 30_000_000, **kw})
+    assert alerts.matches(s, mk())
+    assert not alerts.matches(s, mk(title="홍보영상 교육 제작"))                     # 제외어
+    assert not alerts.matches(s, mk(amount=5_000_000))                              # 최소 금액 미만
+    assert alerts.matches(s, mk(amount=None))                                       # 금액 모르면 통과
+    assert not alerts.matches(s, mk(info={"참가지역제한": "대구광역시"}))             # 지역 불일치
+    assert alerts.matches(s, mk(info={"참가지역제한": "경기도, 강원특별자치도"}))
+    assert not alerts.matches(s, mk(category="사전규격"))                           # 탭
+    assert subs[1].phone == "01012345678" and alerts.matches(subs[1], mk(category="낙찰결과"))
+    html_ = alerts.email_html(s, [mk(info={"참가지역제한": "경기도", "실적제한": "예"})], "https://x")
+    assert "지역제한(경기)" in html_ and "실적제한" in html_ and "3,000만원" in html_
+
+    # 발송 설정이 없으면 아무것도 보내지 않고 오류도 없음
+    monkeypatch.setenv("ALERT_SUBSCRIBERS", "이메일=a@b.com")
+    for k in ("SMTP_USER", "SMTP_PASSWORD", "SOLAPI_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    assert alerts.send_alerts([mk()], "") == []
+
+
+def test_parse_award_result():
+    from monitor.collectors import g2b
+    n = g2b.parse_result({"bidNtceNo": "R26BK1", "bidNtceOrd": "000", "bidNtceNm": "홍보영상 제작", "dminsttNm": "OO시",
+                          "bidwinnrNm": "(주)언두", "sucsfbidAmt": "45000000", "sucsfbidRate": "87.745",
+                          "prtcptCnum": "12", "rlOpengDt": "2026-12-01 11:00:00", "fnlSucsfDate": "2026-12-03"},
+                         {"id": "g2b_result", "name": "나라장터 낙찰결과", "category": "낙찰결과"})
+    assert n.info["낙찰업체"] == "(주)언두" and n.info["낙찰률"] == "87.745%" and n.info["참가업체수"] == "12곳"
+    assert n.info["입찰공고번호"] == "R26BK1-000" and n.amount == 45_000_000 and n.posted == "2026-12-03"
