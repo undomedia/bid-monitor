@@ -132,6 +132,13 @@ label.tog { font-size:13px; color:var(--sub); display:flex; align-items:center; 
 .ai .err { color:var(--warn) }
 .ai .src { color:var(--sub); font-size:12px; margin-top:8px }
 .badge-ai { font-size:11px; font-weight:700; color:var(--new) }
+.conds { grid-column:1; display:flex; flex-wrap:wrap; gap:4px }
+.cond { font-size:12px; font-weight:600; padding:1px 7px; border-radius:5px; background:var(--chip, rgba(127,127,127,.12)); color:var(--text); white-space:nowrap }
+.cond.warn { background:rgba(230,140,0,.16); color:#b26a00 }
+.cond.bad { background:rgba(220,50,50,.14); color:#c62828 }
+.cond.good { background:rgba(30,160,80,.14); color:#1b7f3b }
+.cond.ai { background:rgba(80,90,230,.12); color:var(--new) }
+@media (prefers-color-scheme: dark) { .cond.warn { color:#ffb74d } .cond.bad { color:#ff8a80 } .cond.good { color:#81c784 } }
 .link-stage { font-size:12px; font-weight:700; color:var(--ok) }
 .empty { text-align:center; color:var(--sub); padding:48px 0 }
 .foot { color:var(--sub); font-size:12px; margin:24px 0 8px; text-align:center }
@@ -189,7 +196,7 @@ label.tog { font-size:13px; color:var(--sub); display:flex; align-items:center; 
 </div>
 
 <script>
-const APP_VERSION = "ab6ba6ec17";
+const APP_VERSION = "e63122efd8";
 const G2B = ["발주계획", "사전규격", "입찰공고"];
 const TAB_DESC = {
   "입찰공고": "지금 입찰 가능한 공고 · 마감(마감일이 없으면 개찰일)이 지났거나 취소된 공고는 숨김",
@@ -212,7 +219,7 @@ function fileExt(name) { const m = /\.([a-z0-9]{2,5})$/i.exec(name || ""); retur
 
 function details(n) {
   const req = (n.info || {})["요청사항"];
-  const info = Object.entries(n.info || {}).filter(([k]) => k !== "요청사항");
+  const info = Object.entries(n.info || {}).filter(([k]) => k !== "요청사항" && !k.startsWith("_"));
   const files = n.files || [];
   const ai = aiBlock(n);
   if (!info.length && !files.length && !ai && !req) return "";
@@ -430,9 +437,43 @@ function card(n) {
       </span>
     </div>
     <div class="meta">${hl ? '<span class="hl-tag">홍보영상</span>' : ""}${isNew ? '<span class="new">NEW</span>' : ""}${meta}${stageLink(n)}</div>
+    ${conds(n)}
     ${stageCls === "st-req" && n.kind ? `<div class="desc">${esc(n.kind)}</div>` : ""}
     ${details(n)}
   </div>`;
+}
+
+// 공고의 주요 조건을 짧은 꼬리표로 (나라장터 API 항목 + AI 분석 결과)
+const SHORT_RGN = s => s.replace(/특별자치시|특별자치도|특별시|광역시/, "").replace(/^(충청|전라|경상)(북|남)도$/, (m, a, b) => a[0] + b)
+  .replace(/^(경기|강원|제주)도?$/, "$1").replace(/^전북$/, "전북");
+function conds(n) {
+  const i = n.info || {}, out = [];
+  const add = (text, cls = "", title = "") => out.push(`<span class="cond ${cls}" title="${esc(title || text)}">${esc(text)}</span>`);
+  const how = i["계약방법"] || "";
+  if (how) add(how.replace(/\(.*?\)/g, "").trim(), /수의/.test(how) ? "good" : "", `계약방법: ${how}`);
+  const win = i["낙찰방법"] || "";
+  if (/협상/.test(win)) add("협상(제안서 평가)", "", win);
+  else if (/적격/.test(win)) add("적격심사", "", win);
+  else if (/최저/.test(win)) add("최저가", "", win);
+  if (i["참가지역제한"]) {
+    const rs = i["참가지역제한"].split(/\s*,\s*/).map(SHORT_RGN);
+    const mine = myRegions.size ? rs.some(r => myRegions.has(r)) : null;
+    add(`지역제한(${rs.join("·")})`, mine === null ? "warn" : mine ? "good" : "bad",
+        `참가 가능 지역: ${i["참가지역제한"]}` + (mine === false ? " — 선택한 내 지역이 아님" : ""));
+  }
+  if (i["업종제한"]) {
+    const ls = i["업종제한"].split(/\s*,\s*/);
+    add(`업종: ${ls[0].replace(/\(.*?\)/g, "")}${ls.length > 1 ? ` 외 ${ls.length - 1}` : ""}`, "", `업종(면허) 제한: ${i["업종제한"]}`);
+  }
+  if (i["실적제한"]) add("실적제한", "bad", i["실적제한"]);
+  if (i["PQ심사"]) add("PQ심사", "warn", i["PQ심사"]);
+  if (i["지명경쟁"]) add("지명경쟁", "bad", i["지명경쟁"]);
+  const jv = i["공동수급"] || "";
+  if (/불허/.test(jv)) add("공동수급 불가", "", jv);
+  else if (jv && !/없음/.test(jv)) add("공동수급 가능", "", jv);
+  const a = n.analysis;
+  if (a && a.ok && Array.isArray(a.badges)) a.badges.slice(0, 8).forEach(b => add(b, "ai", "AI가 공고서에서 찾은 조건: " + b));
+  return out.length ? `<div class="conds">${out.join("")}</div>` : "";
 }
 
 function countFor(pred) {
