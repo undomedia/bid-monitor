@@ -25,7 +25,39 @@ class _Rendered:
         self.url, self.text, self.status_code, self.encoding = url, html, 200, "utf-8"
 
 
+def source(url: str) -> str:
+    """'source URL': 화면이 자바스크립트로 목록을 불러올 때, 불러오는 주소(.json 등)와 관련 코드를 찾는다."""
+    url = url.removeprefix("source ").strip()
+    out = [f"\n## {url} (소스 분석)"]
+    try:
+        r = session().get(url, timeout=30)
+        html = r.text
+        out.append(f"- 상태 {r.status_code}, 크기 {len(html):,}")
+        pages = [("본문", html)]
+        for src in re.findall(r"<script[^>]+src=['\"]([^'\"]+)['\"]", html):
+            if re.search(r"jquery|vue\.|axios\.min|bootstrap|swiper|polyfill", src, re.I):
+                continue
+            try:
+                js = session().get(urljoin(url, src), timeout=30).text
+                pages.append((src, js))
+            except Exception:  # noqa: BLE001
+                pass
+        for name, text in pages:
+            hits = []
+            for m in re.finditer(r"[\w/.-]+\.(?:json|do)\b|ajax|axios|\$\.post|\$\.get|fetch\(", text):
+                a, b = max(0, m.start() - 120), min(len(text), m.end() + 200)
+                hits.append(re.sub(r"\s+", " ", text[a:b]))
+            if hits:
+                out.append(f"- [{name}] 후보 {len(hits)}개")
+                out.extend(f"    · {h[:330]}" for h in hits[:25])
+    except Exception as e:  # noqa: BLE001
+        out.append(f"- 실패: {type(e).__name__}: {e}")
+    return "\n".join(out)
+
+
 def probe(url: str) -> str:
+    if url.startswith("source "):
+        return source(url)
     render = url.startswith("render ")
     url = url.removeprefix("render ").strip()
     out = [f"\n## {url}{' (브라우저 렌더링)' if render else ''}"]

@@ -1,11 +1,2 @@
-# 알리오(공공기관 입찰공고) 목록 화면 후보
-https://www.alio.go.kr/
-https://www.alio.go.kr/occasional/bidList.do
-https://www.alio.go.kr/informationBid.do
-render https://www.alio.go.kr/occasional/bidList.do
-# 클린아이(지방공기업 입찰정보) 목록 화면 후보
-https://www.cleaneye.go.kr/
-https://www.cleaneye.go.kr/user/itemGongsi.do
-render https://www.cleaneye.go.kr/user/itemGongsi.do
-# 공공데이터포털: 공공기관 입찰정보(알리오) 자료 안내
-https://www.data.go.kr/data/3034231/fileData.do
+# 알리오(공공기관 입찰공고): 목록을 불러오는 주소 찾기
+source https://www.alio.go.kr/occasional/bidList.do
