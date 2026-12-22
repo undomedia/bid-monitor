@@ -44,7 +44,7 @@ def source(url: str) -> str:
                 pass
         for name, text in pages:
             hits = []
-            for m in re.finditer(r"[\w/.-]+\.json\b|axios\.(?:get|post)\(|\$\.(?:post|get)\(", text):
+            for m in re.finditer(r"[\w/.-]+\.json\b|axios\.(?:get|post)\(|\$\.(?:post|get)\(|searchParam\s*:", text):
                 a, b = max(0, m.start() - 120), min(len(text), m.end() + 200)
                 hits.append(re.sub(r"\s+", " ", text[a:b]))
             if hits:
@@ -55,7 +55,39 @@ def source(url: str) -> str:
     return "\n".join(out)
 
 
+def json_probe(url: str) -> str:
+    """'json URL': 목록 주소가 돌려주는 자료 구조와 앞부분 몇 건을 기록한다."""
+    import json
+    url = url.removeprefix("json ").strip()
+    out = [f"\n## {url} (자료 확인)"]
+    try:
+        r = session().get(url, timeout=30, headers={"Accept": "application/json", "X-Requested-With": "XMLHttpRequest"})
+        out.append(f"- 상태 {r.status_code}, 크기 {len(r.text):,}")
+        d = r.json()
+
+        def shape(x, depth=0):
+            if isinstance(x, dict):
+                return "{" + ", ".join(f"{k}:{shape(v, depth + 1) if depth < 2 else type(v).__name__}" for k, v in list(x.items())[:30]) + "}"
+            if isinstance(x, list):
+                return f"[{len(x)}개 " + (shape(x[0], depth + 1) if x else "") + "]"
+            return repr(x)[:40]
+        out.append("- 구조: " + shape(d)[:1500])
+        rows = d
+        for key in ("data", "result", "resultList", "list"):
+            if isinstance(rows, dict) and key in rows:
+                rows = rows[key]
+        if isinstance(rows, dict):
+            rows = next((v for v in rows.values() if isinstance(v, list)), [])
+        for row in (rows or [])[:4]:
+            out.append("  - " + json.dumps(row, ensure_ascii=False)[:900])
+    except Exception as e:  # noqa: BLE001
+        out.append(f"- 실패: {type(e).__name__}: {e} {getattr(locals().get('r'), 'text', '')[:300]}")
+    return "\n".join(out)
+
+
 def probe(url: str) -> str:
+    if url.startswith("json "):
+        return json_probe(url)
     if url.startswith("source "):
         return source(url)
     render = url.startswith("render ")
