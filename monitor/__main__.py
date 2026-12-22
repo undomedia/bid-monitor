@@ -122,10 +122,20 @@ def cmd_run(args, settings, sources) -> int:
                 from .collectors.g2b import fetch_attachments
                 for n in items:
                     known = store.get(n.id)
-                    if n.files or (known and known.get("files")):
+                    if not (n.files or (known and known.get("files"))):
+                        try:
+                            n.files = fetch_attachments(n, src)
+                        except Exception:  # noqa: BLE001
+                            pass
+            if src.get("limits"):                 # 참가가능지역·업종제한 (나라장터 입찰공고)
+                from .collectors.g2b import LIMIT_KEYS, fetch_limits
+                for n in items:
+                    old = (store.get(n.id) or {}).get("info") or {}
+                    if old.get("_조건확인"):        # 이미 조회한 공고는 저장된 값을 그대로 이어 씀
+                        n.info.update({k: v for k, v in old.items() if k in LIMIT_KEYS})
                         continue
                     try:
-                        n.files = fetch_attachments(n, src)
+                        n.info.update(fetch_limits(n, src))
                     except Exception:  # noqa: BLE001
                         pass
             new = store.add(items, now)

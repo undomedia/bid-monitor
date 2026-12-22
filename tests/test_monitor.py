@@ -415,3 +415,29 @@ def test_plan_order_month_has_year():
     n = g2b.parse_plan({"bizNm": "홍보영상 제작", "orderYear": "2027", "orderMnth": "1", "orderPlanUntyNo": "P1"},
                        {"id": "g2b_plan", "name": "나라장터 발주계획", "category": "발주계획"})
     assert n.info["발주예정"] == "2027-01" and n.kind == "발주예정 2027-01"
+
+
+def test_bid_limits_and_flags(monkeypatch):
+    from monitor.collectors import g2b
+    from monitor.models import Notice
+
+    class R:
+        status_code = 200
+        def __init__(self, items): self._p = {"response": {"body": {"items": items, "totalCount": len(items)}}}
+        def json(self): return self._p
+
+    class S:
+        def get(self, url, params=None, timeout=None):
+            if url.endswith("PrtcptPsblRgn02"):
+                return R([{"prtcptPsblRgnNm": "인천광역시"}, {"prtcptPsblRgnNm": "경기도"}])
+            return R([{"lcnsLmtNm": "소프트웨어사업자(컴퓨터관련서비스사업)/1468"}])
+
+    monkeypatch.setattr(g2b, "session", lambda: S())
+    monkeypatch.setenv("G2B_SERVICE_KEY", "k")
+    n = Notice(source_id="g", source_name="g", category="입찰공고", title="t", url="u", uid="R26BK1-000")
+    got = g2b.fetch_limits(n, {})
+    assert got["참가지역제한"] == "인천광역시, 경기도"
+    assert got["업종제한"] == "소프트웨어사업자(컴퓨터관련서비스사업)"
+    assert got["_조건확인"] == "1"
+    flags = g2b._bid_flags({"arsltCmptYn": "Y", "pqEvalYn": "N"})
+    assert "실적제한" in flags and "PQ심사" not in flags

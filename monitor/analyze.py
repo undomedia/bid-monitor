@@ -20,11 +20,15 @@ SKIP = ["서식", "양식", "청렴", "보안서약", "각서", "위임장", "�
 SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["summary", "budget", "period", "contract_method", "tech_price_ratio",
+    "required": ["summary", "badges", "budget", "period", "contract_method", "tech_price_ratio",
                  "eligibility", "track_record", "quantitative", "qualitative",
                  "key_dates", "deliverables", "notes", "not_found"],
     "properties": {
         "summary": {"type": "string", "description": "사업 내용 2~3문장 요약"},
+        "badges": {"type": "array", "items": {"type": "string"},
+                   "description": "입찰 참가 여부를 정할 때 바로 봐야 할 핵심 조건을 3~8개의 짧은 꼬리표(15자 이내)로. "
+                                  "예: '실적평가 없음', '실적 10점', '신용평가 BBB- 이상', '지역제한(인천·경기)', "
+                                  "'중소기업 한정', '직접생산확인 필요', '발표평가 있음', '시안 제출'. 서류에 근거가 있는 것만."},
         "budget": {"type": "string", "description": "사업예산·추정가격 (부가세 포함 여부 명시)"},
         "period": {"type": "string", "description": "용역(계약)기간. 예: 계약일로부터 120일 / 2027.12.31.까지"},
         "contract_method": {"type": "string", "description": "계약방법·낙찰자 결정방법. 예: 협상에 의한 계약(제한경쟁)"},

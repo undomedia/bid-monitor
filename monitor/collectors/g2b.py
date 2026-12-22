@@ -221,8 +221,23 @@ def parse_bid(item: dict, src: dict) -> Notice:
         files=([{"name": "입찰공고서(표준)", "url": _get(item, "stdNtceDocUrl")}] if _get(item, "stdNtceDocUrl") else [])
               + _files(item, ["ntceSpecDocUrl"], ["ntceSpecFileNm"]),
         info={**_info(item, BID_INFO),
-              **({"사전규격번호": _get(item, "bfSpecRgstNo")} if _get(item, "bfSpecRgstNo") else {})},
+              **({"사전규격번호": _get(item, "bfSpecRgstNo")} if _get(item, "bfSpecRgstNo") else {}),
+              **_bid_flags(item)},
     )
+
+
+def _bid_flags(item: dict) -> dict:
+    """예/아니오 항목 중 입찰 참가에 영향이 큰 것만 글로 옮긴다."""
+    out = {}
+    if _get(item, "arsltCmptYn") == "Y":
+        out["실적제한"] = "실적제한경쟁 (일정 실적이 있어야 참가 가능)"
+    if _get(item, "pqEvalYn") == "Y":
+        out["PQ심사"] = "입찰참가자격 사전심사(PQ) 대상"
+    if _get(item, "dsgntCmptYn") == "Y":
+        out["지명경쟁"] = "지명된 업체만 참가"
+    if _get(item, "cmmnSpldmdCorpRgnLmtYn") == "Y":
+        out["공동수급 지역제한"] = "공동수급체 구성원도 지역 제한"
+    return out
 
 
 def parse_prespec(item: dict, src: dict) -> Notice:
@@ -340,6 +355,42 @@ def _collect_div(src, defaults, key, base, op, start, end, rows, max_pages, pars
             page += 1
         t = t2
     return notices
+
+
+LIMIT_KEYS = ("참가지역제한", "업종제한", "_조건확인")
+
+
+def fetch_limits(notice: Notice, source: dict) -> dict:
+    """참가가능지역·업종(면허)제한은 별도 기능이라 공고번호로 따로 받는다.
+
+    돌려주는 값: {"참가지역제한": "인천광역시, 경기도", "업종제한": "...", "_조건확인": "1"}
+    """
+    key = unquote(os.environ.get(source.get("service_key_env", "G2B_SERVICE_KEY"), "").strip())
+    if not key or "-" not in notice.uid:
+        return {}
+    no, ord_ = notice.uid.rsplit("-", 1)
+    base = source.get("base_url", STAGES["bid"]["base_url"]).rstrip("/")
+    out: dict = {}
+    for op, field, label in (("getBidPblancListInfoPrtcptPsblRgn02", "prtcptPsblRgnNm", "참가지역제한"),
+                             ("getBidPblancListInfoLicenseLimit02", "lcnsLmtNm", "업종제한")):
+        params = {"serviceKey": key, "type": "json", "pageNo": 1, "numOfRows": 50,
+                  "inqryDiv": 2, "bidNtceNo": no, "bidNtceOrd": ord_}
+        r = session().get(f"{base}/{op}", params=params, timeout=40)
+        if r.status_code >= 400:
+            return {}              # 다음 실행 때 다시 시도
+        try:
+            items, _ = _items(r.json())
+        except Exception:  # noqa: BLE001
+            return {}
+        names: list[str] = []
+        for it in items:
+            v = re.sub(r"/\d+$", "", clean(str(it.get(field) or "")))   # "소프트웨어사업자/1468" → 번호 제거
+            if v and v not in names:
+                names.append(v)
+        if names:
+            out[label] = ", ".join(names)
+    out["_조건확인"] = "1"
+    return out
 
 
 def fetch_attachments(notice: Notice, source: dict) -> list[dict]:
