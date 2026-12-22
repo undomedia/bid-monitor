@@ -115,9 +115,12 @@ def nuri() -> None:
                 break
             if items and not fields:
                 fields = ", ".join(sorted(items[0].keys()))
-                print(f"- 항목: {fields[:900]}")
+                print(f"- 항목(뒷부분): {fields[850:]}")
             for it in items:
                 title = it.get("bidNtceNm") or it.get("ntceNm") or ""
+                if re.search("영상제작", title) and not found:
+                    print("- 예시: " + ", ".join(f"{k}={v}" for k, v in sorted(it.items())
+                                                 if v and not k.startswith(("ofcl", "apt")))[:1500])
                 if re.search("영상|홍보|촬영|유튜브|콘텐츠", title):
                     found.append(f"{t1:%m/%d} {title} | {it.get('ntceInsttNm') or it.get('dminsttNm') or ''}")
             if page * 100 >= total or not items:
