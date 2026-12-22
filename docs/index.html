@@ -73,6 +73,20 @@ label.tog { font-size:13px; color:var(--sub); display:flex; align-items:center; 
 .regions .grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px 4px; margin:6px 0 }
 .regions .grid label { display:flex; align-items:center; gap:3px; cursor:pointer }
 .regions .hint { color:var(--sub); font-size:12px; line-height:1.5 }
+.alertbox .pop { width:min(360px, 92vw); left:auto; right:0; display:flex; flex-direction:column; gap:7px }
+.alertbox label { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--sub) }
+.alertbox .grid label { flex-direction:row; color:var(--text); font-size:13px }
+.alertbox input:not([type=checkbox]), .alertbox textarea { font:inherit; font-size:13px; padding:5px 7px; border:1px solid var(--line);
+  border-radius:6px; background:var(--bg); color:var(--text) }
+.alertbox textarea { font-size:12px; resize:vertical }
+.alertbox .sub { font-size:12px; color:var(--sub); margin-top:2px }
+.alertbox .g3 { grid-template-columns:repeat(3, 1fr) }
+.alertbox .row2 { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.alertbox .row2 > * { min-width:0 }
+.alertbox input:not([type=checkbox]), .alertbox textarea { width:100%; box-sizing:border-box }
+.alertbox .btn { font:inherit; font-size:13px; padding:6px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card);
+  color:var(--text); cursor:pointer; text-align:center; text-decoration:none }
+.alertbox .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff }
 .regions .clear { border:0; background:none; color:var(--accent); font:inherit; font-size:12px; cursor:pointer; padding:0 }
 .list { display:flex; flex-direction:column; gap:8px }
 .item { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px;
@@ -138,6 +152,9 @@ label.tog { font-size:13px; color:var(--sub); display:flex; align-items:center; 
 .cond.bad { background:rgba(220,50,50,.14); color:#c62828 }
 .cond.good { background:rgba(30,160,80,.14); color:#1b7f3b }
 .cond.ai { background:rgba(80,90,230,.12); color:var(--new) }
+.cond.win { background:rgba(255,190,0,.18); color:var(--text) }
+.cond.link { border:0; cursor:pointer; font-family:inherit; color:var(--accent); background:transparent; text-decoration:underline; padding:1px 2px }
+.ranks { margin:6px 0 4px; padding-left:20px; font-size:13px } .ranks li { margin:1px 0 }
 @media (prefers-color-scheme: dark) { .cond.warn { color:#ffb74d } .cond.bad { color:#ff8a80 } .cond.good { color:#81c784 } }
 .link-stage { font-size:12px; font-weight:700; color:var(--ok) }
 .empty { text-align:center; color:var(--sub); padding:48px 0 }
@@ -169,6 +186,7 @@ label.tog { font-size:13px; color:var(--sub); display:flex; align-items:center; 
     <button class="tab" data-tab="방송사 공모">방송사 공모<span class="n"></span></button>
     <button class="tab" data-tab="공모전">공모전<span class="n"></span></button>
     <button class="tab" data-tab="req">제작 의뢰·공모<span class="n"></span></button>
+    <button class="tab" data-tab="낙찰결과">낙찰결과<span class="n"></span></button>
     <button class="tab" data-tab="star">★ 관심<span class="n"></span></button>
   </nav>
   <p class="tabdesc" id="tabdesc"></p>
@@ -191,6 +209,26 @@ label.tog { font-size:13px; color:var(--sub); display:flex; align-items:center; 
     </details>
     <label class="tog"><input type="checkbox" id="showExpired"> 마감 지난 공고 보기</label>
     <label class="tog"><input type="checkbox" id="showHidden"> 숨긴 공고 보기</label>
+    <details class="regions alertbox" id="alertBox">
+      <summary>🔔 맞춤 알림 받기</summary>
+      <div class="pop">
+        <div class="hint">조건에 맞는 새 공고가 올라오면 메일(또는 카카오톡)로 알려 드려요. 비워 둔 조건은 '전체'입니다.</div>
+        <label>이름·회사명<input id="al_name" placeholder="예: 언두미디어"></label>
+        <label>받을 이메일<input id="al_email" type="email" placeholder="name@example.com"></label>
+        <label>카카오톡 받을 휴대폰 (선택)<input id="al_phone" inputmode="tel" placeholder="010-0000-0000"></label>
+        <label>꼭 들어갈 단어 (쉼표로 구분)<input id="al_kw" placeholder="예: 홍보영상, 유튜브, 다큐"></label>
+        <label>빼고 싶은 단어<input id="al_ex" placeholder="예: 교육, 번역"></label>
+        <div class="sub">받을 공고 종류</div><div class="grid g3" id="al_tabs"></div>
+        <div class="sub">참가 가능한 지역 (지역 제한 공고 중 이 지역만)</div><div class="grid" id="al_rgn"></div>
+        <div class="row2"><label>최소 금액(만원)<input id="al_min" inputmode="numeric" placeholder="예: 1000"></label>
+          <label>최대 금액(만원)<input id="al_max" inputmode="numeric" placeholder="제한 없음"></label></div>
+        <div class="sub">신청 내용</div>
+        <textarea id="al_out" readonly rows="3"></textarea>
+        <div class="row2"><button type="button" class="btn" id="al_copy">신청 내용 복사</button>
+          <a class="btn primary" id="al_form" target="_blank" rel="noopener" hidden>신청서 열기</a></div>
+        <div class="hint" id="al_hint">신청 내용을 복사해서 운영자에게 보내 주시면 알림이 시작됩니다.</div>
+      </div>
+    </details>
   </div>
 
   <div class="list" id="list"></div>
@@ -198,7 +236,7 @@ label.tog { font-size:13px; color:var(--sub); display:flex; align-items:center; 
 </div>
 
 <script>
-const APP_VERSION = "e870c8d16a";
+const APP_VERSION = "af1d7155c8";
 const G2B = ["발주계획", "사전규격", "입찰공고"];
 const TAB_DESC = {
   "입찰공고": "지금 입찰 가능한 공고 · 마감(마감일이 없으면 개찰일)이 지났거나 취소된 공고는 숨김",
@@ -208,12 +246,14 @@ const TAB_DESC = {
   "방송사 공모": "방송사 외주제작·기획안 공모와 방송 제작지원 사업 (KBS·MBC·SBS·EBS·종편·YTN·콘진원 등) · 접수 마감이 지났거나, 마감일 없이 30일 지난 글은 숨김",
   "공모전": "영상·UCC 분야 공모전 (공모전 모음 사이트의 실제 공고와 원문 링크) · 마감 지난 공모는 숨김",
   "req": "네이버 카페·블로그·뉴스 등에서 찾은 영상 제작 의뢰·업체 모집·공모",
+  "낙찰결과": "영상 관련 입찰을 누가 얼마에(몇 %로) 땄는지 · 업체명이나 기관명으로 검색하면 경쟁사·발주처의 지난 낙찰을 볼 수 있어요",
   "star": "★ 표시한 공고",
 };
 const state = { tab: "입찰공고", q: "", sort: "new", showExpired: false, showHidden: false };
 let DATA = { notices: [], sources: [] };
 let latestRun = "";
 let bidBySpec = {}, specByNo = {};
+let resultByBid = {}, resultsByOrg = {};   // 입찰공고번호 → 낙찰결과, 기관 → 낙찰결과 수
 let cancelledBids = new Set(), latestOrd = {};   // 취소된 입찰, 공고번호별 최신 차수   // 사전규격 ↔ 입찰공고 연결
 const HIGHLIGHT = ["추정가격", "배정예산", "발주금액", "낙찰방법", "입찰마감", "제안서 제출", "개찰일시", "지역제한"];
 
@@ -221,16 +261,18 @@ function fileExt(name) { const m = /\.([a-z0-9]{2,5})$/i.exec(name || ""); retur
 
 function details(n) {
   const req = (n.info || {})["요청사항"];
-  const info = Object.entries(n.info || {}).filter(([k]) => k !== "요청사항" && !k.startsWith("_"));
+  const info = Object.entries(n.info || {}).filter(([k]) => k !== "요청사항" && k !== "참가업체 순위" && !k.startsWith("_"));
+  const ranks = ((n.info || {})["참가업체 순위"] || "").split(" / ").filter(Boolean);
   const files = n.files || [];
   const ai = aiBlock(n);
-  if (!info.length && !files.length && !ai && !req) return "";
+  if (!info.length && !files.length && !ai && !req && !ranks.length) return "";
   const facts = info.map(([k, v]) =>
     `<div class="${HIGHLIGHT.includes(k) ? "hl" : ""}"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("");
   const fl = files.map(f =>
     `<li><a href="${esc(f.url)}" target="_blank" rel="noopener" download><span class="ext">${fileExt(f.name)}</span>${esc(f.name)}</a></li>`).join("");
-  const label = [n.analysis && n.analysis.ok && "AI 분석", info.length && "주요내용", files.length && `첨부서류 ${files.length}개`].filter(Boolean).join(" · ");
+  const label = [n.analysis && n.analysis.ok && "AI 분석", ranks.length && "참가업체 순위", info.length && "주요내용", files.length && `첨부서류 ${files.length}개`].filter(Boolean).join(" · ");
   return `<details class="more"><summary>▸ ${label}</summary>
+    ${ranks.length ? `<ol class="ranks">${ranks.map(r => `<li>${esc(r.replace(/^\d+위\s*/, ""))}</li>`).join("")}</ol>` : ""}
     ${info.length ? `<dl class="facts">${facts}</dl>` : ""}
     ${req ? `<div class="req"><b>요청사항</b>${esc(req)}</div>` : ""}
     ${files.length ? `<ul class="files">${fl}</ul>` : ""}
@@ -301,6 +343,7 @@ function deadlineDate(n) {
 }
 // 공고가 끝나는 때: 마감일 → (마감일이 없는 협상 입찰 등은) 개찰일시
 function endInfo(n) {
+  if (n.category === "낙찰결과") return null;
   const d = deadlineDate(n);
   if (d) return { d, label: n.category === "사전규격" ? "의견마감 " : "마감 " };
   const o = (n.info || {})["개찰일시"];
@@ -323,6 +366,7 @@ const STALE_DAYS = 30;   // 마감일을 알 수 없는 공고는 게시 후 30�
 // 지난 공고: 마감(또는 개찰)이 지났거나, 발주 예정월이 지났거나, 마감일 없이 30일이 지난 것
 function bidNo(n) { const m = /^(.+)-(\d+)$/.exec(n.uid || ""); return m ? [m[1], +m[2]] : [n.uid || "", 0]; }
 function isExpired(n) {
+  if (n.category === "낙찰결과") return false;   // 낙찰결과는 지난 기록이 곧 정보
   const now = new Date();
   if (n.category === "입찰공고" && n.source_id === "g2b_bid") {
     const [no, ord] = bidNo(n);
@@ -386,7 +430,9 @@ function visible(n) {
   if (!state.showExpired && isExpired(n) && state.tab !== "star") return false;
   if (!state.showHidden && hidden.has(n.id)) return false;
   if (state.q) {
-    const hay = (n.title + " " + n.org + " " + (n.kind || "")).toLowerCase().replace(/\s/g, "");
+    const i = n.info || {};
+    const hay = (n.title + " " + n.org + " " + (n.kind || "") + " " + (i["낙찰업체"] || "") + " " + (i["참가업체 순위"] || ""))
+      .toLowerCase().replace(/\s/g, "");
     if (!state.q.toLowerCase().split(/\s+/).every(w => hay.includes(w))) return false;
   }
   return true;
@@ -405,7 +451,7 @@ function sorted(list) {
   return list.slice().sort(by);
 }
 
-const AMOUNT_LABEL = { "입찰공고": "추정가격", "사전규격": "배정예산", "발주계획": "발주금액" };
+const AMOUNT_LABEL = { "입찰공고": "추정가격", "사전규격": "배정예산", "발주계획": "발주금액", "낙찰결과": "낙찰가" };
 
 function isHighlight(n) {
   const t = (n.title || "").replace(/\s/g, "");
@@ -422,7 +468,7 @@ function card(n) {
   const isNew = n.first_seen && n.first_seen.slice(0, 10) === latestRun.slice(0, 10);
   const meta = [
     n.org && `<span>${esc(n.org)}</span>`,
-    n.posted && `<span>게시 ${esc(n.posted)}</span>`,
+    n.posted && `<span>${n.category === "낙찰결과" ? "낙찰" : "게시"} ${esc(n.posted)}</span>`,
     n.deadline ? `<span>${["방송사 공모", "공모전"].includes(n.category) ? "접수 마감" : "마감"} ${esc(n.deadline)}</span>`
       : (n.info || {})["개찰일시"] ? `<span>개찰 ${esc(n.info["개찰일시"])}</span>` : "",
     n.category === "발주계획" && planMonth(n) && `<span>발주예정 ${esc(planMonth(n))}</span>`,
@@ -455,6 +501,18 @@ const SHORT_RGN = s => s.replace(/특별자치시|특별자치도|특별시|광�
 function conds(n) {
   const i = n.info || {}, out = [];
   const add = (text, cls = "", title = "") => out.push(`<span class="cond ${cls}" title="${esc(title || text)}">${esc(text)}</span>`);
+  if (n.category === "낙찰결과") {
+    if (i["낙찰업체"]) add(`🏆 ${i["낙찰업체"]}`, "win", "최종 낙찰업체");
+    if (i["낙찰률"]) add(`낙찰률 ${i["낙찰률"]}`, "", "추정가격(또는 예정가격) 대비 낙찰금액 비율");
+    if (i["참가업체수"]) add(`참가 ${i["참가업체수"]}`, "", "입찰에 참가한 업체 수");
+  }
+  const won = resultByBid[n.uid];
+  if (n.category === "입찰공고" && won && won.info) {
+    add(`낙찰: ${won.info["낙찰업체"] || "-"}${won.info["낙찰률"] ? ` (${won.info["낙찰률"]})` : ""}`, "win", "이 공고의 낙찰 결과");
+  }
+  if (G2B.includes(n.category) && n.org && resultsByOrg[n.org]) {
+    out.push(`<button class="cond link" data-org="${esc(n.org)}" title="이 기관이 낸 지난 영상 입찰의 낙찰 결과 보기">이 기관 지난 낙찰 ${resultsByOrg[n.org]}건 ›</button>`);
+  }
   const how = i["계약방법"] || "";
   if (how) add(how.replace(/\(.*?\)/g, "").trim(), /수의/.test(how) ? "good" : "", `계약방법: ${how}`);
   const win = i["낙찰방법"] || "";
@@ -581,6 +639,11 @@ document.getElementById("sort").addEventListener("change", e => { state.sort = e
 document.getElementById("showExpired").addEventListener("change", e => { state.showExpired = e.target.checked; render(); });
 document.getElementById("showHidden").addEventListener("change", e => { state.showHidden = e.target.checked; render(); });
 document.getElementById("list").addEventListener("click", e => {
+  const o = e.target.closest("[data-org]");
+  if (o) {   // 이 기관의 지난 낙찰 결과로 이동
+    state.tab = "낙찰결과"; state.q = o.dataset.org; document.getElementById("q").value = state.q;
+    state.showExpired = false; render(); window.scrollTo(0, 0); return;
+  }
   const s = e.target.closest("[data-star]"), h = e.target.closest("[data-hide]");
   if (s) { const id = s.dataset.star; stars.has(id) ? stars.delete(id) : stars.add(id); store.set("stars", [...stars]); render(); }
   if (h) { const id = h.dataset.hide; hidden.has(id) ? hidden.delete(id) : hidden.add(id); store.set("hidden", [...hidden]); render(); }
@@ -598,7 +661,13 @@ function load() {
         return;
       }
       DATA = d;
-      bidBySpec = {}; specByNo = {}; cancelledBids = new Set(); latestOrd = {};
+      bidBySpec = {}; specByNo = {}; cancelledBids = new Set(); latestOrd = {}; resultByBid = {}; resultsByOrg = {};
+      d.notices.forEach(n => {
+        if (n.category !== "낙찰결과") return;
+        const no = (n.info || {})["입찰공고번호"];
+        if (no) resultByBid[no] = n;
+        if (n.org) resultsByOrg[n.org] = (resultsByOrg[n.org] || 0) + 1;
+      });
       d.notices.forEach(n => {
         if (n.source_id !== "g2b_bid") return;
         const [no, ord] = bidNo(n);
@@ -611,12 +680,51 @@ function load() {
       });
       latestRun = d.notices.reduce((m, n) => n.first_seen > m ? n.first_seen : m, "");
       document.getElementById("updated").textContent = "업데이트 " + d.generated;
-      renderBeta(d.site); loadCounter(d.site);
+      renderBeta(d.site); loadCounter(d.site); window.setAlertForm && window.setAlertForm(d.site);
       renderAlerts(); render();
     })
     .catch(() => { document.getElementById("list").innerHTML = '<div class="empty">data.json 을 불러오지 못했습니다</div>'; });
 }
 load();
+
+// 맞춤 알림 신청 내용 만들기 (서버가 없으므로 내용을 복사해 신청서·운영자에게 전달)
+const ALERT_TABS = ["입찰공고", "사전규격", "발주계획", "학교장터", "방송사 공모", "공모전", "낙찰결과"];
+(function setupAlertForm() {
+  const $ = id => document.getElementById(id);
+  const saved = store.get("alertForm") || {};
+  $("al_tabs").innerHTML = ALERT_TABS.map(t => `<label><input type="checkbox" value="${t}" ${(saved.tabs || ["입찰공고", "사전규격", "학교장터"]).includes(t) ? "checked" : ""}>${t}</label>`).join("");
+  const rg = saved.regions || [...myRegions];
+  $("al_rgn").innerHTML = REGIONS.map(r => `<label><input type="checkbox" value="${r}" ${rg.includes(r) ? "checked" : ""}>${r}</label>`).join("");
+  ["name", "email", "phone", "kw", "ex", "min", "max"].forEach(k => { if (saved[k]) $("al_" + k).value = saved[k]; });
+  const clean = v => v.replace(/[;=\n]/g, " ").trim();
+  function update() {
+    const v = k => clean($("al_" + k).value);
+    const checked = id => [...$(id).querySelectorAll("input:checked")].map(x => x.value);
+    const f = { name: v("name"), email: v("email"), phone: v("phone"), kw: v("kw"), ex: v("ex"),
+                min: v("min").replace(/[^\d]/g, ""), max: v("max").replace(/[^\d]/g, ""),
+                tabs: checked("al_tabs"), regions: checked("al_rgn") };
+    store.set("alertForm", f);
+    const parts = [["이메일", f.email], ["이름", f.name], ["키워드", f.kw], ["제외", f.ex],
+      ["지역", f.regions.length === REGIONS.length ? "" : f.regions.join(",")], ["최소", f.min], ["최대", f.max],
+      ["탭", f.tabs.length === ALERT_TABS.length ? "" : f.tabs.join(",")], ["카톡", f.phone]];
+    $("al_out").value = parts.filter(([, x]) => x).map(([k, x]) => `${k}=${x}`).join("; ");
+    const ok = /@/.test(f.email) || f.phone.replace(/[^\d]/g, "").length >= 10;
+    $("al_copy").disabled = !ok;
+    $("al_hint").textContent = ok ? "신청 내용을 복사해서 운영자에게 보내 주시면 알림이 시작됩니다." : "이메일이나 휴대폰 번호를 넣어 주세요.";
+  }
+  $("alertBox").addEventListener("input", update);
+  $("alertBox").addEventListener("change", update);
+  $("al_copy").addEventListener("click", () => {
+    const t = $("al_out"); t.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).catch(() => document.execCommand("copy"));
+    $("al_copy").textContent = "복사했어요 ✓"; setTimeout(() => $("al_copy").textContent = "신청 내용 복사", 1500);
+  });
+  window.setAlertForm = site => {
+    const u = (site || {}).signup_url || "";
+    if (/^https:\/\//.test(u)) { $("al_form").href = u; $("al_form").hidden = false; }
+  };
+  update();
+})();
 
 // 윈도우·안드로이드(크롬·엣지): "앱으로 설치" 지원. 저장(캐시)은 하지 않고 항상 최신 화면을 받음
 if ("serviceWorker" in navigator) {
