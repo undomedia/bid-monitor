@@ -75,9 +75,34 @@ def award() -> None:
             break
 
 
+def nuri() -> None:
+    """누리장터 민간입찰공고: 기능 이름·조회 기준별로 건수를 비교."""
+    end = datetime.now()
+    key = unquote(os.environ.get("G2B_SERVICE_KEY", "").strip())
+    for base in ("https://apis.data.go.kr/1230000/ao/PrvtBidNtceService", "https://apis.data.go.kr/1230000/ao/PrvtBidNtceService02",
+                 "https://apis.data.go.kr/1230000/PrvtBidNtceService"):
+        for op in ("getPrvtBidPblancListInfoServc", "getPrvtBidPblancListInfoThng", "getPrvtBidPblancListInfoEtc",
+                   "getPrvtBidPblancListInfoServc02", "getPrvtBidPblancListInfoCnstwk"):
+            for div, days in ((1, 7), (2, 7), (1, 60)):
+                start = end - timedelta(days=days)
+                try:
+                    r = session().get(f"{base}/{op}", params={"serviceKey": key, "type": "json", "pageNo": 1, "numOfRows": 3,
+                                                              "inqryDiv": div, "inqryBgnDt": start.strftime("%Y%m%d%H%M"),
+                                                              "inqryEndDt": end.strftime("%Y%m%d%H%M")}, timeout=40)
+                    items, total = _items(r.json())
+                    print(f"- {base.split('/')[-1]} {op} 기준{div} {days}일: {total}건"
+                          + (f" | 항목: {', '.join(sorted(items[0].keys()))[:700]}" if items and div == 1 and days == 7 else "")
+                          + (f" | 예: {items[0].get('bidNtceNm') or items[0].get('ntceNm')}" if items else ""))
+                except Exception as e:  # noqa: BLE001
+                    print(f"- {base.split('/')[-1]} {op} 기준{div}: {type(e).__name__} {str(e)[:90]}")
+                    break
+
+
 def main() -> None:
     if not os.environ.get("G2B_SERVICE_KEY"):
         print("G2B_SERVICE_KEY 없음"); return
+    if "nuri" in sys.argv:
+        nuri(); return
     if "award" in sys.argv:
         award(); return
     end = datetime.now(); start = end - timedelta(days=1)
