@@ -29,7 +29,7 @@ jobs:
         continue-on-error: true
         env:
           G2B_SERVICE_KEY: ${{ secrets.G2B_SERVICE_KEY }}
-        run: python tools/probe_g2b.py nuri
+        run: python tools/probe_g2b.py kwater
       - run: python tools/probe_sites.py tools/probe_urls.txt
       - uses: actions/upload-artifact@v4
         with:

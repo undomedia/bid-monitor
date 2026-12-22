@@ -130,9 +130,24 @@ def nuri() -> None:
         print(f"- {f[:160]}")
 
 
+def kwater() -> None:
+    """수자원공사 용역 공고: 날짜 형식과 영상·홍보 관련 제목 확인."""
+    key = unquote(os.environ.get("G2B_SERVICE_KEY", "").strip())
+    r = session().get("https://apis.data.go.kr/B500001/ebid/tndr3/servcList",
+                      params={"serviceKey": key, "type": "json", "_type": "json", "pageNo": 1, "numOfRows": 200,
+                              "searchDt": datetime.now().strftime("%Y%m")}, timeout=60)
+    items, total = _items(r.json())
+    print(f"- 수자원공사 이번 달 {total}건, 날짜 예: {[it.get('tndrPblancDe') for it in items[:3]]}")
+    hits = [it.get("tndrPblancNm", "") for it in items if re.search("영상|홍보|촬영|콘텐츠|유튜브|미디어", it.get("tndrPblancNm", ""))]
+    print(f"- 영상·홍보 관련 {len(hits)}건: {hits[:10]}")
+    print(f"- 제목 예: {[it.get('tndrPblancNm') for it in items[:8]]}")
+
+
 def main() -> None:
     if not os.environ.get("G2B_SERVICE_KEY"):
         print("G2B_SERVICE_KEY 없음"); return
+    if "kwater" in sys.argv:
+        kwater(); return
     if "nuri" in sys.argv:
         nuri()
     if "award" in sys.argv:
