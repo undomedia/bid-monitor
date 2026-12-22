@@ -480,3 +480,24 @@ def test_parse_award_result():
                          {"id": "g2b_result", "name": "나라장터 낙찰결과", "category": "낙찰결과"})
     assert n.info["낙찰업체"] == "(주)언두" and n.info["낙찰률"] == "87.745%" and n.info["참가업체수"] == "12곳"
     assert n.info["입찰공고번호"] == "R26BK1-000" and n.amount == 45_000_000 and n.posted == "2026-12-03"
+
+
+def test_kwater_fields_from_config(monkeypatch):
+    import yaml
+    from monitor.collectors import datagokr
+    src = next(s for s in yaml.safe_load(open("config/sources.yaml"))["sources"] if s["id"] == "kwater_bid")
+
+    class R:
+        status_code = 200
+        text = "{}"
+        def json(self):
+            return {"response": {"header": {"resultCode": "00"}, "body": {"totalCount": 1, "items": [{
+                "tndrPblancNm": "2027년 물관리 홍보영상 제작 용역", "tndrPbanno": "K-1", "cntrctDeptNm": "본사 계약팀",
+                "tndrPblancDe": datetime.now().strftime("%Y%m%d"), "tndrPblancEnddt": "202701051000", "tndrPlnprc": "50000000"}]}}}
+
+    from datetime import datetime
+    monkeypatch.setattr(datagokr, "session", lambda: type("S", (), {"get": lambda self, *a, **k: R()})())
+    monkeypatch.setenv("G2B_SERVICE_KEY", "k")
+    got = datagokr.collect(src, 3)
+    assert got and got[0].title.startswith("2027년 물관리 홍보영상") and got[0].amount == 50_000_000
+    assert got[0].url == "https://ebid.kwater.or.kr" and got[0].org == "한국수자원공사"

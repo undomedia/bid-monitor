@@ -69,6 +69,13 @@ sources:
     month_param: notice_month # 공고월(YYYYMM)로 조회
     lookback_days: 14
     params: {numOfRows: 30}   # 한 번에 적게 요청해 서버 부담(시간 초과)을 줄임
+    org: 한국마사회
+    home: https://www.kra.co.kr
+    fields:
+      title: bidName
+      no: BCode
+      posted: noticeDate
+      deadline: bidEndDate
 
   - id: kwater_bid
     type: datagokr
@@ -77,6 +84,14 @@ sources:
     url: https://apis.data.go.kr/B500001/ebid/tndr3/servcList     # 용역 입찰공고 (영상제작은 용역)
     month_param: searchDt     # 검색년월(YYYYMM) 필수
     lookback_days: 14
+    org: 한국수자원공사
+    home: https://ebid.kwater.or.kr    # 공고별 주소가 없어 전자조달 첫 화면으로 연결
+    fields:                   # 수자원공사는 항목 이름이 달라서 직접 지정 (없으면 제목을 못 읽어 전부 버려짐)
+      title: tndrPblancNm
+      no: tndrPbanno
+      posted: tndrPblancDe
+      deadline: tndrPblancEnddt
+      amount: tndrPlnprc
 
   - id: kepco_bid
     type: kepco
