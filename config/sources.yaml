@@ -34,11 +34,11 @@ sources:
     name: 나라장터 낙찰결과
     stage: result
     lookback_days: 3
-    backfill_days: 90    # 처음 한 번은 지난 90일 낙찰결과를 채움
+    backfill_days: 30    # 처음 한 번은 지난 30일 낙찰결과를 채움 (하루 약 850건이라 너무 길면 오래 걸림)
     ranks: true          # 개찰 순위(참가업체·투찰률)도 함께 조회
     needs_apply: 낙찰정보서비스
     rows: 999
-    chunk_days: 7
+    chunk_days: 2        # 이틀 단위로 나눠 조회 (점검 때 이틀 범위가 정상 동작 확인됨)
 
   # ═══ 기관별 입찰공고 API (입찰공고 탭에 함께 표시) ═══
   # 공공데이터포털 활용신청 화면의 End Point 뒤에 '/기능이름'을 붙여 url 에 넣으면 된다. 키는 나라장터와 같은 것.
