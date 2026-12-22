@@ -33,9 +33,53 @@ def show(it: dict) -> str:
     return ", ".join(f"{k}={str(v)[:60]}" for k, v in sorted(it.items()) if v not in ("", None) and not any(s in k.lower() for s in SKIP))
 
 
+def award() -> None:
+    """낙찰정보서비스: 주소·기능 이름 후보를 차례로 시험해 응답 항목을 기록."""
+    end = datetime.now(); start = end - timedelta(days=2)
+    rng = {"inqryDiv": 1, "inqryBgnDt": start.strftime("%Y%m%d%H%M"), "inqryEndDt": end.strftime("%Y%m%d%H%M")}
+    first_no = None
+    for base in ("https://apis.data.go.kr/1230000/as/ScsbidInfoService", "https://apis.data.go.kr/1230000/ScsbidInfoService"):
+        for op, extra in (("getScsbidListSttusServc", rng), ("getOpengResultListInfoServc", rng),
+                          ("getScsbidListSttusServcPPSSrch", {**rng, "bidNtceNm": "영상"}),
+                          ("getOpengResultListInfoServcPPSSrch", {**rng, "bidNtceNm": "영상"})):
+            key = unquote(os.environ.get("G2B_SERVICE_KEY", "").strip())
+            try:
+                r = session().get(f"{base}/{op}", params={"serviceKey": key, "type": "json", "pageNo": 1, "numOfRows": 5, **extra}, timeout=60)
+                txt = r.text
+                try:
+                    items, total = _items(r.json())
+                    print(f"\n## {base.split('/')[-1]} {op}: HTTP {r.status_code}, 전체 {total}건")
+                    if items:
+                        print("- 항목: " + ", ".join(sorted(items[0].keys())))
+                        for it in items[:3]:
+                            print("    · " + show(it)[:900])
+                        first_no = first_no or (items[0].get("bidNtceNo"), items[0].get("bidNtceOrd"))
+                except Exception as e:  # noqa: BLE001
+                    print(f"\n## {base.split('/')[-1]} {op}: HTTP {r.status_code} {type(e).__name__} {str(e)[:150]} | {txt[:200]!r}")
+            except Exception as e:  # noqa: BLE001
+                print(f"\n## {base} {op}: 연결 실패 {type(e).__name__}")
+        if first_no:
+            for op in ("getOpengResultListInfoOpengCompt", "getOpengResultListInfoServcOpengCompt"):
+                key = unquote(os.environ.get("G2B_SERVICE_KEY", "").strip())
+                r = session().get(f"{base}/{op}", params={"serviceKey": key, "type": "json", "pageNo": 1, "numOfRows": 10,
+                                                          "bidNtceNo": first_no[0], "bidNtceOrd": first_no[1] or "000"}, timeout=60)
+                try:
+                    items, total = _items(r.json())
+                    print(f"\n## {op} ({first_no}): 전체 {total}건")
+                    if items:
+                        print("- 항목: " + ", ".join(sorted(items[0].keys())))
+                        for it in items[:5]:
+                            print("    · " + show(it)[:600])
+                except Exception as e:  # noqa: BLE001
+                    print(f"\n## {op}: HTTP {r.status_code} {type(e).__name__} {str(e)[:150]} | {r.text[:200]!r}")
+            break
+
+
 def main() -> None:
     if not os.environ.get("G2B_SERVICE_KEY"):
         print("G2B_SERVICE_KEY 없음"); return
+    if "award" in sys.argv:
+        award(); return
     end = datetime.now(); start = end - timedelta(days=1)
     items, total = call(STAGES["bid"]["operation"], inqryDiv=1,
                         inqryBgnDt=start.strftime("%Y%m%d%H%M"), inqryEndDt=end.strftime("%Y%m%d%H%M"))
