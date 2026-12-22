@@ -6,6 +6,7 @@
 <title>영상제작 공고 모니터</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
 <link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-title" content="공고모니터">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -34,6 +35,9 @@ body { margin:0; background:var(--bg); color:var(--text);
 header { display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap }
 h1 { font-size:20px; margin:4px 0 }
 .updated { color:var(--sub); font-size:13px }
+.hright { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.install { border:0; background:var(--accent); color:#fff; font:inherit; font-size:13px; font-weight:700;
+  border-radius:8px; padding:6px 12px; cursor:pointer }
 .tabs { display:flex; gap:2px; margin:14px 0 6px; border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none }
 .tab { white-space:nowrap }
 .tabdesc { color:var(--sub); font-size:13px; margin:0 0 10px }
@@ -142,7 +146,10 @@ label.tog { font-size:13px; color:var(--sub); display:flex; align-items:center; 
 <div class="wrap">
   <header>
     <h1>🎬 영상제작 공고 모니터</h1>
-    <span class="updated" id="updated"></span>
+    <span class="hright">
+      <button class="install" id="installBtn" type="button" hidden>⬇ PC에 앱 설치</button>
+      <span class="updated" id="updated"></span>
+    </span>
   </header>
   <div id="beta" class="beta" hidden></div>
   <div id="alerts"></div>
@@ -182,7 +189,7 @@ label.tog { font-size:13px; color:var(--sub); display:flex; align-items:center; 
 </div>
 
 <script>
-const APP_VERSION = "1b4eb0832a";
+const APP_VERSION = "ab6ba6ec17";
 const G2B = ["발주계획", "사전규격", "입찰공고"];
 const TAB_DESC = {
   "입찰공고": "지금 입찰 가능한 공고 · 마감(마감일이 없으면 개찰일)이 지났거나 취소된 공고는 숨김",
@@ -563,6 +570,23 @@ function load() {
     .catch(() => { document.getElementById("list").innerHTML = '<div class="empty">data.json 을 불러오지 못했습니다</div>'; });
 }
 load();
+
+// 윈도우·안드로이드(크롬·엣지): "앱으로 설치" 지원. 저장(캐시)은 하지 않고 항상 최신 화면을 받음
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault(); installPrompt = e;
+  document.getElementById("installBtn").hidden = false;
+});
+document.getElementById("installBtn").addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice.catch(() => {});
+  installPrompt = null; document.getElementById("installBtn").hidden = true;
+});
+window.addEventListener("appinstalled", () => { document.getElementById("installBtn").hidden = true; });
 // Safari 앱이 예전 화면을 복원했거나, 앱으로 다시 돌아왔을 때(5분 이상 지난 경우) 최신 데이터로 다시 그리기
 window.addEventListener("pageshow", e => { if (e.persisted) load(); });
 document.addEventListener("visibilitychange", () => {

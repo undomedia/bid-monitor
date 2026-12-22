@@ -1,13 +1,19 @@
 {
+  "id": "./",
   "name": "영상제작 공고 모니터",
   "short_name": "공고모니터",
+  "description": "나라장터·학교장터·방송사·공모전의 영상제작 공고를 한곳에서",
+  "lang": "ko",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#f6f7f9",
   "theme_color": "#1c3fb8",
   "icons": [
     {"src": "icon-180.png", "sizes": "180x180", "type": "image/png"},
-    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
     {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}
   ]
 }
