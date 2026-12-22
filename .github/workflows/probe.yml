@@ -5,7 +5,7 @@ name: 사이트 점검
 on:
   push:
     branches: [main]
-    paths: ["tools/probe_urls.txt", "tools/probe_sites.py"]
+    paths: ["tools/probe_urls.txt", "tools/probe_sites.py", "tools/probe_g2b.py"]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +25,11 @@ jobs:
       - name: 브라우저 설치 (자바스크립트 사이트 점검용)
         continue-on-error: true          # 실패해도 일반 사이트 점검은 계속
         run: pip install playwright && python -m playwright install chromium
+      - name: 나라장터 입찰공고 항목 점검
+        continue-on-error: true
+        env:
+          G2B_SERVICE_KEY: ${{ secrets.G2B_SERVICE_KEY }}
+        run: python tools/probe_g2b.py
       - run: python tools/probe_sites.py tools/probe_urls.txt
       - uses: actions/upload-artifact@v4
         with:
