@@ -44,7 +44,7 @@ def source(url: str) -> str:
                 pass
         for name, text in pages:
             hits = []
-            for m in re.finditer(r"[\w/.-]+\.(?:json|do)\b|ajax|axios|\$\.post|\$\.get|fetch\(", text):
+            for m in re.finditer(r"[\w/.-]+\.json\b|axios\.(?:get|post)\(|\$\.(?:post|get)\(", text):
                 a, b = max(0, m.start() - 120), min(len(text), m.end() + 200)
                 hits.append(re.sub(r"\s+", " ", text[a:b]))
             if hits:

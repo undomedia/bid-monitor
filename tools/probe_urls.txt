@@ -1,3 +1,2 @@
-# 알리오(공공기관 입찰공고): 목록을 불러오는 주소 찾기 (재시도)
+# 알리오(공공기관 입찰공고): 목록을 불러오는 주소 찾기
 source https://www.alio.go.kr/occasional/bidList.do
-source https://www.alio.go.kr/
