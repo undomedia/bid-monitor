@@ -95,6 +95,8 @@ def nuri() -> None:
                           + (f" | 예: {items[0].get('bidNtceNm') or items[0].get('ntceNm')}" if items else ""))
                 except Exception as e:  # noqa: BLE001
                     print(f"- {base.split('/')[-1]} {op} 기준{div}: {type(e).__name__} {str(e)[:90]}")
+                    if "Timeout" in type(e).__name__ or "Connection" in type(e).__name__:
+                        print("  → 공공데이터포털에 연결되지 않아 점검 중단"); return
                     break
 
 
@@ -102,9 +104,11 @@ def main() -> None:
     if not os.environ.get("G2B_SERVICE_KEY"):
         print("G2B_SERVICE_KEY 없음"); return
     if "nuri" in sys.argv:
-        nuri(); return
+        nuri()
     if "award" in sys.argv:
-        award(); return
+        award()
+    if "nuri" in sys.argv or "award" in sys.argv:
+        return
     end = datetime.now(); start = end - timedelta(days=1)
     items, total = call(STAGES["bid"]["operation"], inqryDiv=1,
                         inqryBgnDt=start.strftime("%Y%m%d%H%M"), inqryEndDt=end.strftime("%Y%m%d%H%M"))
